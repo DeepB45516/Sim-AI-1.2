@@ -80,7 +80,9 @@ export interface Settings {
   reducedMotion: boolean;
   displayMode: 'auto' | 'mobile' | 'ipad';
   controls: 'auto' | 'touch' | 'keyboard';
-  hints: boolean; timers: boolean; voice: boolean;
+  hints: boolean; timers: boolean;
+  /** spoken character voices (browser speech synthesis) and the player's own voice */
+  voices: boolean; playerVoice: 'female' | 'male';
 }
 
 export interface AccountState {

@@ -270,6 +270,11 @@ function drawFurniture(c: CanvasRenderingContext2D, f: Furniture) {
   switch (f.kind) {
     case 'desk': {
       officeChair(c, x + w / 2, y + h + 7, true);
+      if (f.screen) { // fabric privacy screen along the back edge, on short aluminium posts
+        box(c, x + 1, y - 3, w - 2, 6, 1.5, '#5d6f8c', '#7486a6', '#44526b', 1.1);
+        c.fillStyle = 'rgba(255,255,255,.08)'; for (let i = 0; i < w - 8; i += 3) c.fillRect(x + 4 + i, y - 2, 1, 4);
+        for (const px of [x + 1, x + w - 3]) box(c, px, y - 4, 2, 8, 0.6, '#cbd5e1', undefined, undefined, 0.6);
+      }
       dropShadow(c, x + 2, y + 4, w - 4, h - 6, 4);
       block(c, x + 2, y + 3, w - 4, h - 4, 7, 4, '#c08552', '#8f5c33', '#d9a171');
       // wood grain on the top
@@ -501,6 +506,81 @@ function drawFurniture(c: CanvasRenderingContext2D, f: Furniture) {
       dropShadow(c, x + 5, y + 2, w - 10, h - 4, 3);
       for (const ly of [y + 6, y + h - 8]) box(c, x + 6, ly, w - 12, 3, 1, '#475569', undefined, undefined, 0.8);
       for (let i = 0; i < 4; i++) box(c, x + 7 + i * ((w - 14) / 4), y + 3, (w - 14) / 4 - 1.2, h - 6, 1.2, '#b7791f', '#d69e2e', '#8a5a14', 0.8);
+      break;
+    }
+    case 'glass': { // glass partition wall: thin aluminium frame, tinted panes, frosted band, door posts
+      const horiz = w >= h, len = horiz ? w : h;
+      c.save();
+      if (!horiz) { c.translate(x + w / 2, y); c.rotate(Math.PI / 2); c.translate(0, -16); } else c.translate(x, y + h / 2 - 16);
+      c.fillStyle = 'rgba(5,4,12,.18)'; c.fillRect(0, 19, len, 4);
+      const g = c.createLinearGradient(0, 10, 0, 22); g.addColorStop(0, 'rgba(186,230,253,.42)'); g.addColorStop(1, 'rgba(125,211,252,.22)');
+      c.fillStyle = g; c.fillRect(0, 12, len, 8);
+      c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(0, 15, len, 2);                     // frosted privacy band
+      c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = 0.8;
+      for (let i = 6; i < len; i += 22) { c.beginPath(); c.moveTo(i, 19); c.lineTo(i + 6, 13); c.stroke(); } // reflections
+      c.fillStyle = '#9aa7b8'; c.fillRect(0, 11, len, 1.6); c.fillRect(0, 20, len, 1.6);
+      for (let i = 0; i <= len; i += TILE) box(c, Math.min(i, len - 3), 10, 3, 12, 0.6, '#cbd5e1', undefined, undefined, 0.7);
+      c.restore();
+      break;
+    }
+    case 'counter': { // pantry: stone worktop, base cabinets, sink, microwave, kettle, fruit bowl
+      dropShadow(c, x + 1, y + 3, w - 2, h - 4, 3);
+      block(c, x + 1, y + 2, w - 2, h - 2, 10, 2, '#e7e5e4', '#8a5a36', '#fafaf9');
+      for (let i = 0; i < f.w * 2; i++) { const dx = x + 3 + i * ((w - 6) / (f.w * 2)); box(c, dx, y + h - 9, (w - 6) / (f.w * 2) - 1.5, 7, 1, '#9a6a44', undefined, '#7a4f2e', 0.7); box(c, dx + 3, y + h - 7.5, 4, 1.2, 0.6, '#e2e8f0', undefined, undefined, 0.4); }
+      // sink and tap
+      box(c, x + 6, y + 5, 16, 10, 2.5, '#94a3b8', '#cbd5e1', undefined, 1); box(c, x + 8, y + 7, 12, 6, 2, '#64748b', '#94a3b8', undefined, 0.7);
+      line(c, [x + 14, y + 4, x + 14, y + 8], '#475569', 1.6); dot(c, x + 14, y + 4, 1.4, '#cbd5e1', 0.6);
+      // microwave
+      box(c, x + 36, y + 3, 20, 13, 2, '#f1f5f9', '#ffffff', '#cbd5e1', 1); box(c, x + 38, y + 5, 12, 9, 1, '#1e293b', undefined, undefined, 0.7);
+      c.fillStyle = 'rgba(148,163,184,.4)'; c.fillRect(x + 39, y + 6, 4, 2); dot(c, x + 53, y + 8, 1, '#22c55e', 0); dot(c, x + 53, y + 11, 1, '#334155', 0);
+      // kettle and fruit bowl
+      dot(c, x + 70, y + 9, 4, '#e11d48', 1); line(c, [x + 74, y + 8, x + 76, y + 6], LINE, 1.4);
+      dot(c, x + w - 18, y + 10, 6, '#f8fafc', 1); dot(c, x + w - 20, y + 9, 2.3, '#ef4444', 0.6); dot(c, x + w - 16, y + 10, 2.3, '#facc15', 0.6); dot(c, x + w - 18, y + 12, 2.1, '#84cc16', 0.6);
+      mug(c, x + 30, y + 12, '#93c5fd');
+      break;
+    }
+    case 'fridge': {
+      dropShadow(c, x + 3, y + 3, w - 6, h - 4, 3);
+      block(c, x + 3, y, w - 6, h - 1, 16, 3, '#e2e8f0', '#b8c2d0', '#f8fafc');
+      line(c, [x + 5, y + h - 9, x + w - 5, y + h - 9], 'rgba(71,85,105,.5)', 0.8);
+      box(c, x + w - 9, y + h - 15, 2, 5, 0.8, '#64748b', undefined, undefined, 0.5); box(c, x + w - 9, y + h - 7, 2, 4, 0.8, '#64748b', undefined, undefined, 0.5);
+      sticky(c, x + 10, y + h - 12, '#fde047', 0.15); dot(c, x + 16, y + 6, 1.8, '#ef4444', 0.5); // note and magnet
+      break;
+    }
+    case 'locker': {
+      dropShadow(c, x + 1, y + 2, w - 2, h - 3, 3);
+      block(c, x + 1, y, w - 2, h - 1, 20, 2, '#64748b', '#4b5c78', '#7c8aa3');
+      const n = f.w * 3, dw = (w - 6) / n;
+      for (let i = 0; i < n; i++) {
+        const dx = x + 3 + i * dw;
+        box(c, dx, y + h - 21, dw - 1.2, 19, 1, '#5a6d8c', undefined, '#465673', 0.7);
+        c.fillStyle = 'rgba(15,23,42,.45)'; for (let v = 0; v < 3; v++) c.fillRect(dx + 2, y + h - 19 + v * 1.8, dw - 5, 0.9);
+        dot(c, dx + dw - 3.5, y + h - 10, 0.9, '#e2e8f0', 0);
+        c.fillStyle = '#e2e8f0'; c.font = '700 3.5px Segoe UI'; c.textAlign = 'center'; c.fillText(String(i + 1), dx + dw / 2, y + h - 4);
+      }
+      if (f.label) { box(c, x + w / 2 - 22, y + 2, 44, 6, 1, '#facc15', undefined, undefined, 0.6); c.fillStyle = '#1f2937'; c.font = '800 4px Segoe UI'; c.textAlign = 'center'; c.fillText(f.label, x + w / 2, y + 6.4); }
+      break;
+    }
+    case 'reception': { // curved front desk with a logo strip, monitor, bell and visitor book
+      dropShadow(c, x, y + 4, w, h - 4, 8);
+      block(c, x + 1, y + 6, w - 2, h - 6, 14, 6, '#f1f5f9', '#0f766e', '#ffffff');
+      c.fillStyle = '#5eead4'; c.fillRect(x + 6, y + h - 9, w - 12, 1.4);
+      c.fillStyle = '#ecfeff'; c.font = '900 6px Segoe UI'; c.textAlign = 'center'; c.fillText('NEXUS', x + w / 2, y + h - 3);
+      box(c, x + 8, y + 8, 18, 12, 2, '#1b1f2b', '#2c3344', undefined, 1); c.fillStyle = 'rgba(96,165,250,.6)'; c.fillRect(x + 10, y + 10, 14, 7.5);
+      dot(c, x + 38, y + 16, 2.6, '#facc15', 1); dot(c, x + 38, y + 15.3, 0.8, '#fef9c3', 0);   // bell
+      c.save(); c.translate(x + 50, y + 15); c.rotate(0.1); box(c, -6, -4, 12, 8, 0.8, '#7f1d1d', undefined, undefined, 0.8); c.fillStyle = '#fef2f2'; c.fillRect(-5, -3, 4.6, 6); c.fillRect(0.4, -3, 4.6, 6); c.restore();
+      officeChair(c, x + w / 2, y + 2, false, '#334155');
+      break;
+    }
+    case 'ac': { // precision cooling unit with a fan grille on top
+      dropShadow(c, x + 2, y + 2, w - 4, h - 3, 3);
+      block(c, x + 2, y + 1, w - 4, h - 2, h - 20, 2.5, '#e5e7eb', '#bfc6d1', '#f8fafc');
+      const cx = x + w / 2, cy = y + 10;
+      dot(c, cx, cy, 9, '#94a3b8', 1); dot(c, cx, cy, 7.5, '#334155', 0.6);
+      for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.4; c.beginPath(); c.ellipse(cx + Math.cos(a) * 3.6, cy + Math.sin(a) * 3.6, 3.6, 1.6, a, 0, Math.PI * 2); c.fillStyle = '#cbd5e1'; c.fill(); }
+      dot(c, cx, cy, 1.6, '#e2e8f0', 0.5);
+      c.fillStyle = 'rgba(71,85,105,.45)'; for (let v = 0; v < 6; v++) c.fillRect(x + 7, y + h - 20 + v * 3, w - 14, 1.2);
+      dot(c, x + w - 8, y + h - 24, 1, '#38bdf8', 0); c.fillStyle = '#0f172a'; c.font = '700 4px Segoe UI'; c.textAlign = 'center'; c.fillText('18°C', cx, y + h - 2.5);
       break;
     }
     /* ---- decorative props (not solid) ---- */

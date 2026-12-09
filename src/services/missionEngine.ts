@@ -23,7 +23,7 @@ export const RING_TIMEOUT = 25000;
 export const NEXT_MISSION_DELAY = 10000;
 
 export const DEFAULT_SETTINGS: Settings = {
-  music: 0.35, sfx: 0.7, muted: false, reducedMotion: false, displayMode: 'auto', controls: 'auto', hints: true, timers: true, voice: false
+  music: 0.35, sfx: 0.7, muted: false, reducedMotion: false, displayMode: 'auto', controls: 'auto', hints: true, timers: true, voices: true, playerVoice: 'male'
 };
 
 const emptyRuntime = (id: MissionId, status: MissionRuntime['status']): MissionRuntime =>

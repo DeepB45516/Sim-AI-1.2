@@ -70,7 +70,9 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
           <label htmlFor="set-music">Music volume</label><input id="set-music" type="range" min={0} max={1} step={0.05} value={s.music} onChange={e => set({ music: +e.target.value })} />
           <label htmlFor="set-sfx">Sound effects volume</label><input id="set-sfx" type="range" min={0} max={1} step={0.05} value={s.sfx} onChange={e => set({ sfx: +e.target.value })} />
           <label htmlFor="set-mute">Mute all sound</label><input id="set-mute" type="checkbox" checked={s.muted} onChange={e => set({ muted: e.target.checked })} />
-          <label htmlFor="set-voice">Read call captions aloud (speech synthesis)</label><input id="set-voice" type="checkbox" checked={s.voice} onChange={e => set({ voice: e.target.checked })} />
+          <label htmlFor="set-voice">Character voices (dialogue and calls)</label><input id="set-voice" type="checkbox" checked={s.voices} onChange={e => set({ voices: e.target.checked })} />
+          <label htmlFor="set-pvoice">Your character’s voice</label>
+          <select id="set-pvoice" value={s.playerVoice} onChange={e => set({ playerVoice: e.target.value as Settings['playerVoice'] })}><option value="female">Female</option><option value="male">Male</option></select>
           <label htmlFor="set-rm">Reduced motion</label><input id="set-rm" type="checkbox" checked={s.reducedMotion} onChange={e => set({ reducedMotion: e.target.checked })} />
           <label htmlFor="set-hints">Show hint button</label><input id="set-hints" type="checkbox" checked={s.hints} onChange={e => set({ hints: e.target.checked })} />
           <label htmlFor="set-timers">Time pressure (incidents can escalate if ignored)</label><input id="set-timers" type="checkbox" checked={s.timers} onChange={e => set({ timers: e.target.checked })} />

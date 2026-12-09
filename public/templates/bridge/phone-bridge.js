@@ -137,6 +137,25 @@
   B.on('DECLINE_CALL', declineCall);
   B.on('CALL_SCRIPT', (s) => { script = { id: s.callId, lines: s.lines || [], i: -1, timer: null }; if (callInfo) callInfo.id = s.callId; nextLine(); });
 
+  /* Male / female character voices: same matching rules as src/services/voice.ts */
+  const FEMALE = /female|woman|zira|aria|jenny|sonia|libby|hazel|susan|samantha|karen|moira|tessa|victoria|fiona|serena|allison|ava|kate|catherine|natasha|clara|emma|michelle|heera|neerja|google uk english female|google us english/i;
+  const MALE = /male|man|david|mark|guy|ryan|george|daniel|alex|fred|oliver|thomas|james|arthur|aaron|tom|rishi|ravi|prabhat|christopher|eric|roger|brian|william|google uk english male/i;
+  function speakLine(l) {
+    try {
+      const p = l.voice || { g: 'female', s: 0, p: 1, r: 1 };
+      const fem = p.g === 'female';
+      const all = speechSynthesis.getVoices(), en = all.filter(v => /^en/i.test(v.lang)), pool = en.length ? en : all;
+      const want = pool.filter(v => fem ? FEMALE.test(v.name) && !/male/i.test(v.name) : MALE.test(v.name) && !/female/i.test(v.name));
+      const list = (want.length ? want : pool).sort((a, b) => Number(b.localService) - Number(a.localService));
+      const v = list.length ? list[(p.s || 0) % list.length] : null;
+      const u = new SpeechSynthesisUtterance(String(l.text));
+      if (v) { u.voice = v; u.lang = v.lang; }
+      const matched = !!v && (fem ? FEMALE.test(v.name) : MALE.test(v.name));
+      u.pitch = matched ? +p.p || 1 : fem ? Math.min(2, (+p.p || 1) * 1.35) : Math.max(0.1, (+p.p || 1) * 0.7);
+      u.rate = +p.r || 1;
+      speechSynthesis.cancel(); speechSynthesis.speak(u);
+    } catch (e) {}
+  }
   function nextLine() {
     if (!script) return;
     script.i++;
@@ -148,7 +167,7 @@
       return;
     }
     if (box) box.innerHTML = `<b>${B.esc(l.who)}</b>${B.esc(l.text)}`;
-    if (SETTINGS.voice && 'speechSynthesis' in window) { try { const u = new SpeechSynthesisUtterance(l.text); u.rate = 1.05; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {} }
+    if (SETTINGS.voice && 'speechSynthesis' in window) speakLine(l);
     script.timer = setTimeout(nextLine, Math.max(2600, l.text.length * 55));
   }
   function ensureCaptions() {

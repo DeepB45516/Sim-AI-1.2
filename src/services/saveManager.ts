@@ -1,6 +1,8 @@
 import type { GameState, MissionId, Settings } from '../types';
 import { MISSION_IDS } from '../types';
-import { DEFAULT_SETTINGS, SAVE_VERSION, createInitialState } from './missionEngine';
+import { blocked, npcPos } from '../game/map';
+import { PLAYER_RADIUS } from '../game/engine';
+import { DEFAULT_SETTINGS, PLAYER_START, SAVE_VERSION, createInitialState } from './missionEngine';
 
 const KEY = 'cybodude.cybercrisis.save';
 const SETTINGS_KEY = 'cybodude.cybercrisis.settings';
@@ -21,8 +23,12 @@ export function isValidSave(x: unknown): x is GameState {
 
 /** Older save versions are migrated when possible; otherwise they are discarded safely. */
 export function migrate(raw: unknown): GameState | null {
-  if (isValidSave(raw)) return raw;
-  return null;
+  if (!isValidSave(raw)) return null;
+  // settings added in later builds get their defaults
+  raw.settings = { ...DEFAULT_SETTINGS, ...raw.settings };
+  // the floor plan can change between builds: never resume inside a wall or a piece of furniture
+  if (blocked(raw.player.x, raw.player.y, PLAYER_RADIUS, npcPos())) raw.player = { ...raw.player, x: PLAYER_START.x, y: PLAYER_START.y };
+  return raw;
 }
 
 export function loadGame(): GameState | null {

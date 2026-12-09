@@ -85,6 +85,8 @@ Date: 9 Dec 2026 · Node + Vite 6 + vitest 3 · Windows 11
 | Callback from Phone → Recents → captioned call script | ✔ | OK |
 | Mobile viewport (375×812): smartphone template, joystick, compact HUD, Answer → captioned call | ✔ | OK |
 | Final performance report: totals / 300, rank, per-mission table, strengths / to-improve | ✔ | OK |
+| Character voices: Marcus spoke with a male voice (Microsoft David), Sarah with a female voice (Microsoft Zira) | ✔ | OK |
+| Old saves: new settings get defaults; a player saved inside moved furniture resumes at the entrance | ✔ | OK |
 | Production build (`vite preview`): new game, intro, dialogue, tablet template, synced chats | ✔ | OK |
 
 ## 3. Defects found and fixed during testing

@@ -55,72 +55,96 @@ export function roomAt(px: number, py: number): RoomId {
 /* ---------------- furniture ---------------- */
 export type FurnKind = 'desk' | 'monitor' | 'rack' | 'router' | 'firewall' | 'videowall' | 'plant' | 'cabinet' | 'printer' | 'gridwall'
   | 'table' | 'sofa' | 'coffee' | 'shelf' | 'whiteboard' | 'console' | 'hrserver' | 'flag' | 'rug' | 'bench' | 'water'
+  | 'glass' | 'counter' | 'fridge' | 'locker' | 'reception' | 'ac'
   /* decorative, never solid */
   | 'bin' | 'lamp' | 'clock' | 'poster' | 'extinguisher' | 'boxes' | 'cables';
-export interface Furniture { kind: FurnKind; x: number; y: number; w: number; h: number; solid: boolean; device?: string; label?: string }
+/** `screen`: a desk with a fabric privacy screen along its back edge (open-plan workstations). */
+export interface Furniture { kind: FurnKind; x: number; y: number; w: number; h: number; solid: boolean; device?: string; label?: string; screen?: boolean }
 
+const desk = (x: number, y: number, device?: string, screen = false): Furniture[] => [
+  { kind: 'desk', x, y, w: 3, h: 1, solid: true, screen }, { kind: 'monitor', x: x + 1, y, w: 1, h: 1, solid: false, device }
+];
+
+/* Laid out like a real headquarters floor:
+ *  - SOC: two rows of analyst desks facing the video wall, shift lead's desk at the back, coffee point.
+ *  - Server room: three rows of racks with hot/cold aisles, cooling units, network corner and an ops desk.
+ *  - Employee office: open-plan workstations with privacy screens, pantry along the top wall,
+ *    a glass-walled meeting room, a lounge corner, and a print and storage corner.
+ *  - Government data centre: grid wall with an operator console, terminal desk, briefing table, phone lockers.
+ *  - Lobby: reception desk by the entrance. */
 export const FURNITURE: Furniture[] = [
-  /* SOC — video wall, analyst desks, manager area */
-  { kind: 'videowall', x: 3, y: 1, w: 8, h: 1, solid: true },
-  { kind: 'desk', x: 11, y: 3, w: 3, h: 1, solid: true }, { kind: 'monitor', x: 12, y: 3, w: 1, h: 1, solid: false, device: 'soc-ws' },
-  { kind: 'desk', x: 3, y: 4, w: 3, h: 1, solid: true }, { kind: 'monitor', x: 4, y: 4, w: 1, h: 1, solid: false },
-  { kind: 'desk', x: 7, y: 4, w: 3, h: 1, solid: true }, { kind: 'monitor', x: 8, y: 4, w: 1, h: 1, solid: false },
-  { kind: 'whiteboard', x: 15, y: 1, w: 2, h: 1, solid: true },
-  { kind: 'table', x: 10, y: 8, w: 4, h: 2, solid: true },
-  { kind: 'plant', x: 1, y: 10, w: 1, h: 1, solid: true }, { kind: 'plant', x: 16, y: 10, w: 1, h: 1, solid: true },
-  { kind: 'coffee', x: 16, y: 5, w: 1, h: 1, solid: true },
-  { kind: 'rug', x: 3, y: 7, w: 5, h: 3, solid: false },
-  /* Server room — racks, firewall/router, control desk */
+  /* SOC */
+  { kind: 'videowall', x: 4, y: 1, w: 8, h: 1, solid: true },
+  { kind: 'whiteboard', x: 14, y: 1, w: 2, h: 1, solid: true },
+  ...desk(2, 4), ...desk(6, 4), ...desk(10, 4, 'soc-ws'),
+  ...desk(2, 7), ...desk(6, 7), ...desk(10, 7),
+  ...desk(14, 7),
+  { kind: 'coffee', x: 17, y: 3, w: 1, h: 1, solid: true }, { kind: 'water', x: 17, y: 4, w: 1, h: 1, solid: true },
+  { kind: 'cabinet', x: 1, y: 9, w: 1, h: 2, solid: true }, { kind: 'printer', x: 16, y: 10, w: 1, h: 1, solid: true },
+  { kind: 'plant', x: 1, y: 1, w: 1, h: 1, solid: true }, { kind: 'plant', x: 17, y: 10, w: 1, h: 1, solid: true },
+  /* Server room */
   { kind: 'rack', x: 27, y: 1, w: 2, h: 2, solid: true, device: 'fin-srv', label: 'FIN-SRV-01' },
   { kind: 'rack', x: 29, y: 1, w: 2, h: 2, solid: true, device: 'file-srv', label: 'FILE-SRV-02' },
   { kind: 'rack', x: 31, y: 1, w: 2, h: 2, solid: true, device: 'backup-srv', label: 'BKP-VAULT-01' },
+  { kind: 'ac', x: 34, y: 1, w: 1, h: 2, solid: true },
   { kind: 'router', x: 36, y: 1, w: 2, h: 2, solid: true, device: 'router', label: 'Core router' },
   { kind: 'firewall', x: 39, y: 1, w: 2, h: 2, solid: true, device: 'firewall', label: 'FW-01 / VPN' },
-  { kind: 'rack', x: 27, y: 9, w: 2, h: 2, solid: true }, { kind: 'rack', x: 29, y: 9, w: 2, h: 2, solid: true },
-  { kind: 'desk', x: 38, y: 7, w: 3, h: 1, solid: true }, { kind: 'monitor', x: 39, y: 7, w: 1, h: 1, solid: false, device: 'srv-ctrl' },
-  { kind: 'cabinet', x: 41, y: 10, w: 1, h: 1, solid: true },
-  /* Office — three desks, cabinet, printer, sofa */
-  { kind: 'rug', x: 4, y: 23, w: 6, h: 4, solid: false },
-  { kind: 'desk', x: 3, y: 19, w: 3, h: 1, solid: true }, { kind: 'monitor', x: 4, y: 19, w: 1, h: 1, solid: false, device: 'emp-pc-01' },
-  { kind: 'desk', x: 8, y: 19, w: 3, h: 1, solid: true }, { kind: 'monitor', x: 9, y: 19, w: 1, h: 1, solid: false, device: 'emp-pc-02' },
-  { kind: 'desk', x: 13, y: 19, w: 3, h: 1, solid: true }, { kind: 'monitor', x: 14, y: 19, w: 1, h: 1, solid: false, device: 'emp-pc-03' },
-  { kind: 'cabinet', x: 1, y: 24, w: 1, h: 2, solid: true, label: 'Records cabinet' },
-  { kind: 'printer', x: 16, y: 26, w: 1, h: 1, solid: true },
-  { kind: 'sofa', x: 5, y: 26, w: 4, h: 1, solid: true }, { kind: 'table', x: 6, y: 24, w: 2, h: 1, solid: true },
-  { kind: 'plant', x: 1, y: 17, w: 1, h: 1, solid: true }, { kind: 'plant', x: 16, y: 17, w: 1, h: 1, solid: true }, { kind: 'water', x: 12, y: 27, w: 1, h: 1, solid: true },
-  { kind: 'shelf', x: 11, y: 17, w: 3, h: 1, solid: true },
-  /* Government data centre — grid monitoring wall, terminal, HR server */
+  { kind: 'rack', x: 28, y: 5, w: 2, h: 2, solid: true, label: 'APP-01' }, { kind: 'rack', x: 30, y: 5, w: 2, h: 2, solid: true, label: 'APP-02' },
+  { kind: 'rack', x: 32, y: 5, w: 2, h: 2, solid: true, label: 'DB-01' },
+  { kind: 'rack', x: 28, y: 9, w: 2, h: 2, solid: true, label: 'STOR-01' }, { kind: 'rack', x: 30, y: 9, w: 2, h: 2, solid: true, label: 'STOR-02' },
+  { kind: 'rack', x: 32, y: 9, w: 2, h: 2, solid: true, label: 'MGMT-01' },
+  { kind: 'ac', x: 26, y: 9, w: 1, h: 2, solid: true }, { kind: 'ac', x: 42, y: 9, w: 1, h: 2, solid: true },
+  ...desk(38, 7, 'srv-ctrl'),
+  { kind: 'cabinet', x: 41, y: 4, w: 1, h: 2, solid: true },
+  /* Employee office */
+  { kind: 'shelf', x: 2, y: 17, w: 3, h: 1, solid: true },
+  { kind: 'counter', x: 11, y: 17, w: 4, h: 1, solid: true }, { kind: 'coffee', x: 15, y: 17, w: 1, h: 1, solid: true }, { kind: 'fridge', x: 16, y: 17, w: 1, h: 1, solid: true },
+  ...desk(2, 19, 'emp-pc-01', true), ...desk(6, 19, 'emp-pc-02', true), ...desk(10, 19, 'emp-pc-03', true),
+  ...desk(2, 22, undefined, true), ...desk(6, 22, undefined, true), ...desk(10, 22, undefined, true),
+  { kind: 'table', x: 14, y: 20, w: 2, h: 2, solid: true },
+  { kind: 'rug', x: 1, y: 25, w: 5, h: 4, solid: false },
+  { kind: 'glass', x: 1, y: 24, w: 4, h: 1, solid: true }, { kind: 'glass', x: 6, y: 24, w: 1, h: 5, solid: true },
+  { kind: 'table', x: 2, y: 26, w: 3, h: 2, solid: true },
+  { kind: 'rug', x: 8, y: 24, w: 5, h: 5, solid: false },
+  { kind: 'table', x: 9, y: 25, w: 3, h: 1, solid: true }, { kind: 'sofa', x: 8, y: 27, w: 4, h: 1, solid: true },
+  { kind: 'water', x: 13, y: 27, w: 1, h: 1, solid: true }, { kind: 'locker', x: 14, y: 27, w: 2, h: 1, solid: true }, { kind: 'printer', x: 16, y: 27, w: 1, h: 1, solid: true },
+  { kind: 'cabinet', x: 17, y: 24, w: 1, h: 2, solid: true, label: 'Records cabinet' },
+  { kind: 'plant', x: 17, y: 17, w: 1, h: 1, solid: true }, { kind: 'plant', x: 12, y: 28, w: 1, h: 1, solid: true },
+  /* Government data centre */
   { kind: 'gridwall', x: 27, y: 17, w: 7, h: 1, solid: true, device: 'grid-mon', label: 'Grid monitoring' },
   { kind: 'console', x: 28, y: 19, w: 5, h: 1, solid: true },
-  { kind: 'desk', x: 37, y: 20, w: 3, h: 1, solid: true }, { kind: 'monitor', x: 38, y: 20, w: 1, h: 1, solid: false, device: 'gov-term' },
+  ...desk(37, 20, 'gov-term'),
   { kind: 'rack', x: 40, y: 17, w: 2, h: 2, solid: true, device: 'gov-data', label: 'GOV-DATA-01' },
   { kind: 'hrserver', x: 40, y: 25, w: 2, h: 2, solid: true, device: 'hr-app', label: 'HR-APP-01' },
-  { kind: 'flag', x: 26, y: 27, w: 1, h: 1, solid: true }, { kind: 'plant', x: 42, y: 22, w: 1, h: 1, solid: true },
   { kind: 'table', x: 30, y: 24, w: 4, h: 2, solid: true },
-  /* corridor */
-  { kind: 'bench', x: 19, y: 4, w: 1, h: 2, solid: true }, { kind: 'plant', x: 24, y: 1, w: 1, h: 1, solid: true }, { kind: 'plant', x: 19, y: 27, w: 1, h: 1, solid: true },
-  { kind: 'plant', x: 24, y: 27, w: 1, h: 1, solid: true }, { kind: 'water', x: 24, y: 9, w: 1, h: 1, solid: true },
+  { kind: 'locker', x: 27, y: 27, w: 2, h: 1, solid: true, label: 'PHONE LOCKERS' },
+  { kind: 'flag', x: 26, y: 24, w: 1, h: 1, solid: true }, { kind: 'plant', x: 42, y: 22, w: 1, h: 1, solid: true }, { kind: 'cabinet', x: 37, y: 27, w: 1, h: 1, solid: true },
+  /* Lobby and corridors */
+  { kind: 'reception', x: 23, y: 24, w: 2, h: 2, solid: true },
+  { kind: 'bench', x: 19, y: 24, w: 1, h: 2, solid: true }, { kind: 'bench', x: 19, y: 4, w: 1, h: 2, solid: true },
+  { kind: 'plant', x: 24, y: 1, w: 1, h: 1, solid: true }, { kind: 'plant', x: 19, y: 28, w: 1, h: 1, solid: true }, { kind: 'plant', x: 24, y: 28, w: 1, h: 1, solid: true },
+  { kind: 'water', x: 24, y: 9, w: 1, h: 1, solid: true },
   /* decorative props: wall clocks and posters sit on the wall face above a room, the rest stand on the floor */
   { kind: 'clock', x: 13, y: 0, w: 1, h: 1, solid: false }, { kind: 'clock', x: 6, y: 16, w: 1, h: 1, solid: false }, { kind: 'clock', x: 36, y: 16, w: 1, h: 1, solid: false },
-  { kind: 'poster', x: 33, y: 0, w: 2, h: 1, solid: false, label: 'AUTHORISED STAFF ONLY' }, { kind: 'poster', x: 37, y: 16, w: 2, h: 1, solid: false, label: 'CLASSIFIED · NEED TO KNOW' },
-  { kind: 'poster', x: 2, y: 16, w: 2, h: 1, solid: false, label: 'THINK BEFORE YOU CLICK' },
-  { kind: 'extinguisher', x: 17, y: 9, w: 1, h: 1, solid: false }, { kind: 'extinguisher', x: 42, y: 5, w: 1, h: 1, solid: false },
-  { kind: 'extinguisher', x: 17, y: 24, w: 1, h: 1, solid: false }, { kind: 'extinguisher', x: 26, y: 19, w: 1, h: 1, solid: false },
-  { kind: 'bin', x: 6, y: 4, w: 1, h: 1, solid: false }, { kind: 'bin', x: 6, y: 19, w: 1, h: 1, solid: false }, { kind: 'bin', x: 11, y: 19, w: 1, h: 1, solid: false },
-  { kind: 'bin', x: 16, y: 19, w: 1, h: 1, solid: false }, { kind: 'bin', x: 41, y: 7, w: 1, h: 1, solid: false },
-  { kind: 'lamp', x: 1, y: 21, w: 1, h: 1, solid: false }, { kind: 'lamp', x: 1, y: 3, w: 1, h: 1, solid: false }, { kind: 'lamp', x: 42, y: 20, w: 1, h: 1, solid: false },
-  { kind: 'boxes', x: 41, y: 4, w: 1, h: 1, solid: false }, { kind: 'boxes', x: 28, y: 27, w: 1, h: 1, solid: false },
-  { kind: 'cables', x: 27, y: 3, w: 6, h: 1, solid: false }
+  { kind: 'poster', x: 37, y: 0, w: 2, h: 1, solid: false, label: 'AUTHORISED STAFF ONLY' }, { kind: 'poster', x: 37, y: 16, w: 2, h: 1, solid: false, label: 'CLASSIFIED · NEED TO KNOW' },
+  { kind: 'poster', x: 2, y: 16, w: 2, h: 1, solid: false, label: 'THINK BEFORE YOU CLICK' }, { kind: 'poster', x: 27, y: 16, w: 3, h: 1, solid: false, label: 'NO PHONES BEYOND THIS POINT' },
+  { kind: 'extinguisher', x: 17, y: 8, w: 1, h: 1, solid: false }, { kind: 'extinguisher', x: 42, y: 6, w: 1, h: 1, solid: false },
+  { kind: 'extinguisher', x: 1, y: 23, w: 1, h: 1, solid: false }, { kind: 'extinguisher', x: 26, y: 19, w: 1, h: 1, solid: false },
+  { kind: 'bin', x: 5, y: 5, w: 1, h: 1, solid: false }, { kind: 'bin', x: 13, y: 8, w: 1, h: 1, solid: false }, { kind: 'bin', x: 5, y: 20, w: 1, h: 1, solid: false },
+  { kind: 'bin', x: 13, y: 23, w: 1, h: 1, solid: false }, { kind: 'bin', x: 41, y: 8, w: 1, h: 1, solid: false }, { kind: 'bin', x: 15, y: 18, w: 1, h: 1, solid: false },
+  { kind: 'lamp', x: 12, y: 26, w: 1, h: 1, solid: false }, { kind: 'lamp', x: 42, y: 20, w: 1, h: 1, solid: false },
+  { kind: 'boxes', x: 41, y: 1, w: 1, h: 1, solid: false }, { kind: 'boxes', x: 29, y: 27, w: 1, h: 1, solid: false },
+  { kind: 'cables', x: 27, y: 3, w: 6, h: 1, solid: false }, { kind: 'cables', x: 28, y: 7, w: 6, h: 1, solid: false }
 ];
 
 /* ---------------- NPCs ---------------- */
 export interface NpcSpot { id: NpcId; x: number; y: number; dir: 'up' | 'down' | 'left' | 'right'; room: RoomId }
 export const NPC_SPOTS: NpcSpot[] = [
-  { id: 'alex', x: 6.5, y: 6.6, dir: 'down', room: 'soc' },
-  { id: 'david', x: 33.5, y: 6.5, dir: 'left', room: 'server' },
-  { id: 'sarah', x: 2.3, y: 19.6, dir: 'right', room: 'office' },
-  { id: 'ryan', x: 7.3, y: 19.6, dir: 'right', room: 'office' },
-  { id: 'marcus', x: 12.3, y: 19.6, dir: 'right', room: 'office' },
+  { id: 'alex', x: 15.5, y: 5.2, dir: 'down', room: 'soc' },       // shift lead, beside the whiteboard
+  { id: 'david', x: 35.3, y: 5.6, dir: 'left', room: 'server' },    // at the end of the rack row
+  { id: 'sarah', x: 1.5, y: 19.6, dir: 'right', room: 'office' },   // each employee stands beside their own desk
+  { id: 'ryan', x: 5.5, y: 19.6, dir: 'right', room: 'office' },
+  { id: 'marcus', x: 9.5, y: 19.6, dir: 'right', room: 'office' },
   { id: 'james', x: 33.5, y: 22.5, dir: 'left', room: 'gov' }
 ];
 
@@ -144,8 +168,8 @@ export const PANELS: { id: string; label: string; device?: string; x: number; y:
   { id: 'router', label: 'Inspect the core router & firewall', x: 38.5, y: 3.4 },
   { id: 'grid', label: 'Inspect the grid monitoring wall', x: 30.5, y: 20.6 },
   { id: 'govrack', label: 'Inspect GOV-DATA-01 / HR-APP-01', x: 39.5, y: 19.4 },
-  { id: 'cabinet', label: 'Open the records cabinet', x: 2.4, y: 25 },
-  { id: 'videowall', label: 'Look at the SOC video wall', x: 7, y: 2.4 }
+  { id: 'cabinet', label: 'Open the records cabinet', x: 16.4, y: 25 },
+  { id: 'videowall', label: 'Look at the SOC video wall', x: 8, y: 2.6 }
 ];
 
 export function interactables(npcLabel: (id: NpcId) => string): Interact[] {
@@ -160,7 +184,9 @@ export function interactables(npcLabel: (id: NpcId) => string): Interact[] {
 }
 
 /* ---------------- collision ---------------- */
-const SOLID_RECTS = FURNITURE.filter(f => f.solid).map(f => ({ x: f.x * TILE + 3, y: f.y * TILE + 6, w: f.w * TILE - 6, h: f.h * TILE - 8 }));
+const SOLID_RECTS = FURNITURE.filter(f => f.solid).map(f => f.kind === 'glass'
+  ? (f.w >= f.h ? { x: f.x * TILE, y: (f.y + 0.5) * TILE - 4, w: f.w * TILE, h: 8 } : { x: (f.x + 0.5) * TILE - 4, y: f.y * TILE, w: 8, h: f.h * TILE })
+  : { x: f.x * TILE + 3, y: f.y * TILE + 6, w: f.w * TILE - 6, h: f.h * TILE - 8 });
 export const NPC_RADIUS = 11;
 
 export function blocked(px: number, py: number, r: number, npcs: { x: number; y: number }[] = []): boolean {

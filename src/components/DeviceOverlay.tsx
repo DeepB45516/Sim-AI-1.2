@@ -5,6 +5,7 @@ import { PROFILE_BY_ID } from '../missions/index';
 import type { DialogueLine, NpcId } from '../missions/types';
 import { DeviceBridge, templateUrl } from '../services/deviceBridge';
 import { phoneVariant } from '../services/device';
+import { VOICES, playerVoice } from '../services/voice';
 import {
   answerCall, callEnded, callStarted, collectEvidence, computerOpened, declineCall, fileOpened, fsChanged, notesUpdate, pcViewModel,
   performAction, phoneRead, phoneReply, phoneText, phoneViewModel, profilePayload, submitReport
@@ -28,7 +29,9 @@ function useSandbox(ready: React.MutableRefObject<boolean>) {
   return mode;
 }
 
-const scriptPayload = (r: { lines: DialogueLine[]; callId: string }) => ({ callId: r.callId, lines: r.lines.map(l => ({ who: speaker(l.who), text: l.text })) });
+const voiceOf = (who: DialogueLine['who']) => who === 'player' ? playerVoice(getState().game.settings.playerVoice) : VOICES[who];
+/** Each line carries its speaker's voice profile so the phone can use a male or female voice. */
+const scriptPayload = (r: { lines: DialogueLine[]; callId: string }) => ({ callId: r.callId, lines: r.lines.map(l => { const v = voiceOf(l.who); return { who: speaker(l.who), text: l.text, voice: { g: v.gender, s: v.slot, p: v.pitch, r: v.rate } }; }) });
 
 /* ================= PC ================= */
 export function PcOverlay({ profile, onClose }: { profile: string; onClose: () => void }) {
@@ -132,7 +135,7 @@ function PhoneFrame({ variant, open }: { variant: 'mobile' | 'ipad'; open: boole
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), []);
-  function sendSettings() { const s = getState().game.settings; bridge.send('SETTINGS', { voice: s.voice, reducedMotion: s.reducedMotion }); }
+  function sendSettings() { const s = getState().game.settings; bridge.send('SETTINGS', { voice: s.voices && !s.muted, reducedMotion: s.reducedMotion }); }
   function sync(force = false) {
     if (!ready.current) return;
     const g = getState().game;

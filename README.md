@@ -65,6 +65,7 @@ src/
     saveManager.ts         versioned localStorage saves, validation, migration, restart mission
     deviceBridge.ts        validated postMessage bridge to the template iframes
     audio.ts               procedural Web Audio music + SFX with captions
+    voice.ts               male and female character voices (browser speech synthesis, no paid API)
     device.ts              phone/tablet auto-detection and touch detection
   components/              HUD, dialogue, evidence inventory, device overlays, menus, reports, intro, joystick
 public/templates/
@@ -171,6 +172,9 @@ Saves use localStorage keys `cybodude.cybercrisis.save` (game) and `cybodude.cyb
 ## Accessibility
 
 - Captions for sounds and calls.
+- Spoken character voices for dialogue and phone calls. Alex and Sarah use a female voice; David, Ryan, Marcus
+  and James use a male voice, each with its own pitch and pace. *Settings* turns voices off and picks the player's
+  own voice (female or male). Voices come from the operating system, so they sound different on each device.
 - A text label next to every status colour.
 - Reduced motion, which follows the OS setting and can be overridden.
 - Keyboard-only play, focusable controls, ARIA labels and dialog roles.

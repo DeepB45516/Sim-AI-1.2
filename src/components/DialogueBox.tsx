@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { LOOKS, drawPortrait } from '../game/characters';
 import { PEOPLE } from '../missions/common';
 import type { DialogueChoice, NpcId } from '../missions/types';
-import type { DialogueState } from '../store/gameStore';
+import { getState, type DialogueState } from '../store/gameStore';
+import { VOICES, playerVoice, speak, stopSpeaking } from '../services/voice';
 
 function Portrait({ who }: { who: NpcId | 'player' }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -31,6 +32,13 @@ export default function DialogueBox({ d, reduced, onNext, onChoose }: { d: Dialo
   const who = line.who === 'narrator' ? null : line.who;
   const name = who === 'player' ? 'You' : who ? PEOPLE[who].name : 'Narrator';
   const role = who === 'player' ? 'Cybersecurity Officer' : who ? PEOPLE[who].role : '';
+  // speak each line in the speaker's male or female voice
+  useEffect(() => {
+    const s = getState().game.settings;
+    if (!s.voices || s.muted) return;
+    speak(line.text, line.who === 'player' ? playerVoice(s.playerVoice) : VOICES[line.who]);
+  }, [line]);
+  useEffect(() => stopSpeaking, []);
   const advance = () => { if (!done) setShown(line.text.length); else onNext(); };
 
   useEffect(() => {
