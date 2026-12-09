@@ -54,7 +54,9 @@ export function roomAt(px: number, py: number): RoomId {
 
 /* ---------------- furniture ---------------- */
 export type FurnKind = 'desk' | 'monitor' | 'rack' | 'router' | 'firewall' | 'videowall' | 'plant' | 'cabinet' | 'printer' | 'gridwall'
-  | 'table' | 'sofa' | 'coffee' | 'shelf' | 'whiteboard' | 'console' | 'hrserver' | 'flag' | 'rug' | 'bench' | 'water';
+  | 'table' | 'sofa' | 'coffee' | 'shelf' | 'whiteboard' | 'console' | 'hrserver' | 'flag' | 'rug' | 'bench' | 'water'
+  /* decorative, never solid */
+  | 'bin' | 'lamp' | 'clock' | 'poster' | 'extinguisher' | 'boxes' | 'cables';
 export interface Furniture { kind: FurnKind; x: number; y: number; w: number; h: number; solid: boolean; device?: string; label?: string }
 
 export const FURNITURE: Furniture[] = [
@@ -78,6 +80,7 @@ export const FURNITURE: Furniture[] = [
   { kind: 'desk', x: 38, y: 7, w: 3, h: 1, solid: true }, { kind: 'monitor', x: 39, y: 7, w: 1, h: 1, solid: false, device: 'srv-ctrl' },
   { kind: 'cabinet', x: 41, y: 10, w: 1, h: 1, solid: true },
   /* Office — three desks, cabinet, printer, sofa */
+  { kind: 'rug', x: 4, y: 23, w: 6, h: 4, solid: false },
   { kind: 'desk', x: 3, y: 19, w: 3, h: 1, solid: true }, { kind: 'monitor', x: 4, y: 19, w: 1, h: 1, solid: false, device: 'emp-pc-01' },
   { kind: 'desk', x: 8, y: 19, w: 3, h: 1, solid: true }, { kind: 'monitor', x: 9, y: 19, w: 1, h: 1, solid: false, device: 'emp-pc-02' },
   { kind: 'desk', x: 13, y: 19, w: 3, h: 1, solid: true }, { kind: 'monitor', x: 14, y: 19, w: 1, h: 1, solid: false, device: 'emp-pc-03' },
@@ -96,7 +99,18 @@ export const FURNITURE: Furniture[] = [
   { kind: 'table', x: 30, y: 24, w: 4, h: 2, solid: true },
   /* corridor */
   { kind: 'bench', x: 19, y: 4, w: 1, h: 2, solid: true }, { kind: 'plant', x: 24, y: 1, w: 1, h: 1, solid: true }, { kind: 'plant', x: 19, y: 27, w: 1, h: 1, solid: true },
-  { kind: 'plant', x: 24, y: 27, w: 1, h: 1, solid: true }, { kind: 'water', x: 24, y: 9, w: 1, h: 1, solid: true }
+  { kind: 'plant', x: 24, y: 27, w: 1, h: 1, solid: true }, { kind: 'water', x: 24, y: 9, w: 1, h: 1, solid: true },
+  /* decorative props: wall clocks and posters sit on the wall face above a room, the rest stand on the floor */
+  { kind: 'clock', x: 13, y: 0, w: 1, h: 1, solid: false }, { kind: 'clock', x: 6, y: 16, w: 1, h: 1, solid: false }, { kind: 'clock', x: 36, y: 16, w: 1, h: 1, solid: false },
+  { kind: 'poster', x: 33, y: 0, w: 2, h: 1, solid: false, label: 'AUTHORISED STAFF ONLY' }, { kind: 'poster', x: 37, y: 16, w: 2, h: 1, solid: false, label: 'CLASSIFIED · NEED TO KNOW' },
+  { kind: 'poster', x: 2, y: 16, w: 2, h: 1, solid: false, label: 'THINK BEFORE YOU CLICK' },
+  { kind: 'extinguisher', x: 17, y: 9, w: 1, h: 1, solid: false }, { kind: 'extinguisher', x: 42, y: 5, w: 1, h: 1, solid: false },
+  { kind: 'extinguisher', x: 17, y: 24, w: 1, h: 1, solid: false }, { kind: 'extinguisher', x: 26, y: 19, w: 1, h: 1, solid: false },
+  { kind: 'bin', x: 6, y: 4, w: 1, h: 1, solid: false }, { kind: 'bin', x: 6, y: 19, w: 1, h: 1, solid: false }, { kind: 'bin', x: 11, y: 19, w: 1, h: 1, solid: false },
+  { kind: 'bin', x: 16, y: 19, w: 1, h: 1, solid: false }, { kind: 'bin', x: 41, y: 7, w: 1, h: 1, solid: false },
+  { kind: 'lamp', x: 1, y: 21, w: 1, h: 1, solid: false }, { kind: 'lamp', x: 1, y: 3, w: 1, h: 1, solid: false }, { kind: 'lamp', x: 42, y: 20, w: 1, h: 1, solid: false },
+  { kind: 'boxes', x: 41, y: 4, w: 1, h: 1, solid: false }, { kind: 'boxes', x: 28, y: 27, w: 1, h: 1, solid: false },
+  { kind: 'cables', x: 27, y: 3, w: 6, h: 1, solid: false }
 ];
 
 /* ---------------- NPCs ---------------- */
