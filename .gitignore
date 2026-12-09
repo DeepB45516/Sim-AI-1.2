@@ -1,0 +1,4 @@
+node_modules
+dist
+public/templates/integrated
+.claude/settings.local.json

@@ -1,0 +1,20 @@
+/* Additive styles for the Cybodude phone bridge (mobile + iPad templates). */
+@keyframes cyScreenVibrate { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-5px)} 40%{transform:translateX(5px)} 60%{transform:translateX(-4px)} 80%{transform:translateX(3px)} }
+.phone.cy-vibrate:not(.ipad) { animation: phoneVibrate .55s ease-in-out; }
+.phone.ipad.cy-vibrate .screen { animation: cyScreenVibrate .55s ease-in-out; }
+.cy-chips { display:flex; flex-wrap:wrap; gap:6px; padding:8px 10px 2px; background:transparent; }
+.cy-chip-btn { border:1px solid rgba(37,211,102,.55); background:rgba(37,211,102,.12); color:#d1fae5; border-radius:16px; padding:7px 12px; font:500 12px var(--font); cursor:pointer; text-align:left; }
+.cy-chip-btn:hover { background:rgba(37,211,102,.25); }
+.cy-chip-btn.sms { border-color:rgba(96,165,250,.6); background:rgba(59,130,246,.14); color:#dbeafe; }
+.cy-incoming .cy-ring { font-size:12px; color:var(--on-surface-dim); margin-top:6px; animation: cyPulse 1.2s ease-in-out infinite; }
+@keyframes cyPulse { 50% { opacity:.35 } }
+.cy-call-row { display:flex; justify-content:space-around; width:100%; align-items:flex-end; }
+.cy-call-btn { display:flex; flex-direction:column; align-items:center; gap:8px; font-size:12px; color:var(--on-surface-dim); background:none; border:0; cursor:pointer; font-family:var(--font); }
+.cy-call-btn span { width:64px; height:64px; border-radius:50%; display:grid; place-items:center; font-size:26px; color:#fff; }
+.cy-call-btn.accept span { background:var(--safe); box-shadow:0 0 0 0 rgba(34,197,94,.6); animation: cyRingPulse 1.4s infinite; }
+.cy-call-btn.decline span { background:var(--danger); }
+@keyframes cyRingPulse { 70% { box-shadow:0 0 0 16px rgba(34,197,94,0) } 100% { box-shadow:0 0 0 0 rgba(34,197,94,0) } }
+.cy-captions { margin:10px 16px 0; padding:12px 14px; border-radius:14px; background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.1); color:#fff; font-size:13px; line-height:1.5; min-height:64px; text-align:left; }
+.cy-captions b { color:var(--accent-light); font-weight:600; display:block; font-size:11px; text-transform:uppercase; letter-spacing:.06em; margin-bottom:2px; }
+.ipad .cy-captions { max-width:620px; margin:16px auto 0; font-size:16px; }
+@media (prefers-reduced-motion: reduce) { .phone.cy-vibrate, .phone.ipad.cy-vibrate .screen, .cy-call-btn.accept span, .cy-incoming .cy-ring { animation:none !important; } }
