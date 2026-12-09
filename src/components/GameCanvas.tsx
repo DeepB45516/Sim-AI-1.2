@@ -81,7 +81,7 @@ export default function GameCanvas({ paused }: { paused: boolean }) {
         t: now, reduced, cam, vw, vh,
         player: { ...world.player, walk: moving ? walk : null },
         devices: g.devices, roomAlerts: roomAlerts(g),
-        focus: focus ? { x: focus.x, y: focus.y } : null,
+        focus: focus ? { x: focus.x, y: focus.y, kind: focus.kind, id: focus.id } : null,
         questNpc: questNpc(g), fx: st.ui.fx, incident
       });
     };
