@@ -46,16 +46,35 @@ if (supported()) {
   load(); window.speechSynthesis.addEventListener?.('voiceschanged', load);
 }
 
-/** Speaks one line, interrupting anything still playing. Text is spoken, never treated as markup. */
+let pending: ReturnType<typeof setTimeout> | null = null;
+let keep: SpeechSynthesisUtterance | null = null;   // held so the browser can't garbage-collect it mid-sentence
+
+/** Speaks one line, interrupting anything still playing. Text is spoken, never treated as markup.
+ * Browsers drop the very first line in two common cases, both handled here: the voice list has not loaded yet
+ * (we wait for it briefly), and speak() called straight after cancel() (we leave a short gap). */
 export function speak(text: string, p: VoiceProfile, volume = 1) {
   if (!supported() || !text.trim()) return;
-  try {
-    const s = window.speechSynthesis; s.cancel();
-    const u = new SpeechSynthesisUtterance(text.replace(/[*_#>`]/g, ''));
-    const v = pickVoice(p, voices.length ? voices : s.getVoices());
-    if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-GB';
-    const t = tune(p, v); u.pitch = t.pitch; u.rate = t.rate; u.volume = Math.max(0, Math.min(1, volume));
-    s.speak(u);
-  } catch { /* speech is optional */ }
+  const s = window.speechSynthesis;
+  try { s.cancel(); } catch { /* ignore */ }
+  if (pending) clearTimeout(pending);
+  const say = () => {
+    pending = null;
+    try {
+      if (!voices.length) voices = s.getVoices();
+      const u = new SpeechSynthesisUtterance(text.replace(/[*_#>`]/g, ''));
+      const v = pickVoice(p, voices);
+      if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-GB';
+      const t = tune(p, v); u.pitch = t.pitch; u.rate = t.rate; u.volume = Math.max(0, Math.min(1, volume));
+      keep = u; u.onend = () => { if (keep === u) keep = null; };
+      if (s.paused) s.resume();
+      s.speak(u);
+    } catch { /* speech is optional */ }
+  };
+  if (!voices.length && !s.getVoices().length) {
+    // voices load asynchronously on first use: speak as soon as they arrive (or after 1.2s regardless)
+    const started = Date.now();
+    const wait = () => { if (s.getVoices().length || Date.now() - started > 1200) say(); else pending = setTimeout(wait, 100); };
+    pending = setTimeout(wait, 100);
+  } else pending = setTimeout(say, 60);
 }
-export function stopSpeaking() { if (supported()) try { window.speechSynthesis.cancel(); } catch { /* ignore */ } }
+export function stopSpeaking() { if (pending) { clearTimeout(pending); pending = null; } if (supported()) try { window.speechSynthesis.cancel(); } catch { /* ignore */ } }

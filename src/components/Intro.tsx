@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { LOOKS, drawCharacter, type Look } from '../game/characters';
 import { TILE } from '../game/map';
+import { VOICES, speak, stopSpeaking } from '../services/voice';
+import { getState } from '../store/gameStore';
 import { buildStaticLayer, drawFrame } from '../game/render';
 
 /* A short cinematic, rendered on one canvas:
@@ -53,7 +55,6 @@ const SHOTS: Shot[] = [
     ] },
   { id: 'title', ms: 3800, cap: '' }
 ];
-const TOTAL = SHOTS.reduce((a, s) => a + s.ms, 0);
 const FADE = 420;
 
 const ease = (x: number) => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
@@ -227,7 +228,7 @@ export default function Intro({ onDone, reduced }: { onDone: () => void; reduced
   const [typed, setTyped] = useState(0);
   const [progress, setProgress] = useState(0);
   const done = useRef(false);
-  const finish = () => { if (!done.current) { done.current = true; onDone(); } };
+  const finish = () => { if (!done.current) { done.current = true; stopSpeaking(); onDone(); } };
 
   useEffect(() => {
     const cv = ref.current!, c = cv.getContext('2d')!;
@@ -236,6 +237,10 @@ export default function Intro({ onDone, reduced }: { onDone: () => void; reduced
     const seek = import.meta.env.DEV ? Number((window as unknown as { __introSeek?: number }).__introSeek ?? 0) : 0;
     const start = performance.now() - seek;
     let raf = 0, lastShot = -1;
+    // the narrator reads each caption; with voices on, a shot lasts long enough to finish its line
+    const st = getState().game.settings, voiced = st.voices && !st.muted;
+    const MS = SHOTS.map(s => voiced && s.cap ? Math.max(s.ms, Math.round(s.cap.length * 64 + 1100)) : s.ms);
+    const TOTAL = MS.reduce((a, m) => a + m, 0);
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -243,9 +248,9 @@ export default function Intro({ onDone, reduced }: { onDone: () => void; reduced
       if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
       const el = now - start;
       if (el >= TOTAL) { finish(); return; }
-      let i = 0, acc = 0; while (acc + SHOTS[i].ms <= el) { acc += SHOTS[i].ms; i++; }
-      const s = SHOTS[i], local = el - acc, p = local / s.ms;
-      if (i !== lastShot) { lastShot = i; setShot(i); }
+      let i = 0, acc = 0; while (acc + MS[i] <= el) { acc += MS[i]; i++; }
+      const s = SHOTS[i], dur = MS[i], local = el - acc, p = local / dur;
+      if (i !== lastShot) { lastShot = i; setShot(i); if (voiced && s.cap) speak(s.cap, VOICES.narrator); }
       setTyped(Math.floor(local / 28)); setProgress(el / TOTAL);
       c.setTransform(1, 0, 0, 1, 0, 0);
       if (s.id === 'exterior') exterior(c, W, H, p, now, reduced);
@@ -297,11 +302,11 @@ export default function Intro({ onDone, reduced }: { onDone: () => void; reduced
       // film grain
       if (!reduced) { const gr = grain(); c.save(); c.globalCompositeOperation = 'soft-light'; c.globalAlpha = 0.7; c.translate(-(now * 7 % 160), -(now * 13 % 160)); c.fillStyle = c.createPattern(gr, 'repeat')!; c.fillRect(0, 0, W + 160, H + 160); c.restore(); }
       // crossfade through black between shots
-      const fade = Math.max(i > 0 ? 1 - local / FADE : 0, i < SHOTS.length - 1 ? 1 - (s.ms - local) / FADE : 1 - (s.ms - local) / 700);
+      const fade = Math.max(i > 0 ? 1 - local / FADE : 0, i < SHOTS.length - 1 ? 1 - (dur - local) / FADE : 1 - (dur - local) / 700);
       if (fade > 0) { c.fillStyle = `rgba(0,0,0,${clamp01(fade)})`; c.fillRect(0, 0, W, H); }
     };
     raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
+    return () => { cancelAnimationFrame(raf); stopSpeaking(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reduced]);
 
