@@ -3,7 +3,8 @@ export const MISSION_IDS: MissionId[] = ['m1', 'm2', 'm3'];
 
 export type DeviceStatus = 'normal' | 'compromised' | 'suspicious' | 'offline' | 'isolated' | 'protected';
 export type Tone = 'good' | 'bad' | 'warn' | 'info';
-export type RoomId = 'soc' | 'server' | 'office' | 'gov' | 'corridor';
+export type RoomId = 'soc' | 'server' | 'office' | 'gov' | 'corridor'
+  | 'meeting' | 'comms' | 'cafe' | 'storage' | 'hr' | 'power' | 'lobby';
 
 export interface EvidenceDef {
   id: string;
@@ -83,6 +84,8 @@ export interface Settings {
   hints: boolean; timers: boolean;
   /** spoken character voices (browser speech synthesis) and the player's own voice */
   voices: boolean; playerVoice: 'female' | 'male';
+  /** yellow guide path to the next objective */
+  guide: boolean;
 }
 
 export interface AccountState {

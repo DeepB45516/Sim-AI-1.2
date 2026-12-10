@@ -1,6 +1,6 @@
 import type { AccessRecord, Alert, ControlGroup, GameState } from '../types';
-import { file, homeFolders, photo, screenshot } from './common';
-import type { DialogueNode, MissionDef, PcProfileDef } from './types';
+import { currentStep, file, homeFolders, photo, screenshot, stepHint, REVIEW_TEXT } from './common';
+import type { DialogueNode, MissionDef, MissionStep, PcProfileDef } from './types';
 
 /* =====================================================================
    MISSION TWO — THE HIDDEN BETRAYAL
@@ -10,6 +10,39 @@ import type { DialogueNode, MissionDef, PcProfileDef } from './types';
 
 /** true when at least one piece of evidence shows where the files went */
 const hasExfilEvidence = (has: (...ids: string[]) => boolean) => ['e2-external', 'e2-rec-upload', 'e2-rec-share', 'e2-dlp-shot'].some(id => has(id));
+const hasEv = (rt: { evidence: Record<string, unknown> }) => (...ids: string[]) => ids.some(i => !!rt.evidence[i]);
+
+/** The guided flow for Mission 2: facts first, people second, fair process throughout. */
+const STEPS: MissionStep[] = [
+  { id: 'sarah', objective: 'Talk to Sarah in the Employee Office about the data-loss alert.', target: 'npc:sarah',
+    hint: 'Follow the path to the Employee Office (bottom left). Sarah stands beside the first desk.', how: 'Stand next to Sarah and press E.',
+    done: (_s, rt) => !!rt.talked.sarah },
+  { id: 'ryan', objective: 'Interview Ryan about his large file transfers.', target: 'npc:ryan',
+    hint: 'Ryan is beside the second desk. Listen before you judge.', how: 'Press E next to Ryan and ask about the transfers.',
+    done: (_s, rt) => !!rt.talked.ryan },
+  { id: 'approval', objective: 'Check Ryan’s computer: were his transfers approved?', target: 'pc:emp-pc-02',
+    hint: 'Ryan says his transfers were approved. His computer should prove it either way.', how: 'Open Ryan’s computer → Files → Desktop → Approved_Transfer_Request.txt → “Collect evidence”.',
+    done: (_s, rt) => !!rt.evidence['e2-approval'] },
+  { id: 'marcus', objective: 'Interview Marcus.', target: 'npc:marcus',
+    hint: 'Marcus is beside the third desk. Stay neutral: an interview is not an accusation.', how: 'Press E next to Marcus.',
+    done: (_s, rt) => !!rt.talked.marcus },
+  { id: 'exfil', objective: 'Find proof of where the confidential files went.', target: ['pc:emp-pc-03', 'pc:emp-pc-01'],
+    hint: 'Look for proof of where the files went: Marcus’s computer, the DLP screenshot on Sarah’s PC, or Access Records.', how: 'On Marcus’s computer open Files and Access Records; collect the upload and share records as evidence.',
+    done: (_s, rt) => hasExfilEvidence(hasEv(rt)) },
+  { id: 'share', objective: 'Stop the unauthorized external sharing.', target: 'pc:soc-ws',
+    hint: 'Your SOC workstation’s Security Controls can revoke external share links.', how: 'SOC workstation → Security Controls → CloudBox share link (m.hale.personal) → “Revoke share link”.',
+    done: (s) => !!s.missions.m2.flags.shareRevoked },
+  { id: 'restrict', objective: 'Temporarily restrict the implicated account — only where evidence supports it.', target: 'pc:soc-ws',
+    hint: 'A temporary restriction (not dismissal) protects data while HR investigates.', how: 'Security Controls → Marcus Hale (m.hale) → “Temporarily restrict”. Leave Ryan’s account alone.',
+    done: (s) => s.accounts['m.hale'].status === 'restricted' },
+  { id: 'escalate', objective: 'Escalate confidentially to HR, Legal and the CISO.', target: 'pc:soc-ws',
+    hint: 'Security contains and documents; HR, Legal and the CISO decide outcomes. Use Escalation in Security Controls.', how: 'Security Controls → Confidential escalation → “Escalate to HR, Legal & CISO” (never a public announcement).',
+    done: (_s, rt) => !!rt.flags.escalated },
+  { id: 'report', objective: 'Submit the incident report with your findings and preventive measures.', target: 'pc:soc-ws',
+    hint: 'File your report from any Incident Report app.', how: 'Incident Report app → answer each question → attach evidence → Submit.',
+    done: (_s, rt) => rt.status === 'reported' }
+];
+
 const contained = (s: GameState) => {
   const f = s.missions.m2.flags;
   return !!f.shareRevoked && (!!f.cloudBlocked || s.connections['c-m2-cloud'].status === 'blocked' || s.devices['emp-pc-03'] === 'isolated' || !!f.dlp)
@@ -175,24 +208,9 @@ export const insiderThreat: MissionDef = {
     }
   },
 
-  objective(s, rt) {
-    if (rt.status === 'reported') return 'Incident closed. Talk to Alex for your review.';
-    if (!rt.talked.sarah) return 'Investigate the unauthorized information transfer — talk to Sarah in the Employee Office.';
-    if (!rt.talked.ryan || !rt.talked.marcus) return 'Interview the employees and examine their computers before assigning responsibility.';
-    if (!s.missions.m2.flags.shareRevoked) return 'Stop the unauthorized external sharing.';
-    if (s.accounts['m.hale'].status !== 'restricted') return 'Restrict the implicated account — only where the evidence supports it.';
-    if (!rt.flags.escalated) return 'Escalate the case confidentially to authorized management.';
-    return 'Submit the incident report — note your findings and preventive measures.';
-  },
-  hint(s, rt) {
-    if (!rt.talked.sarah) return 'The Employee Office is lower left. Sarah is at the first desk.';
-    if (!rt.evidence['e2-approval'] && rt.talked.ryan) return 'Ryan says his transfers were approved. His computer should prove it either way.';
-    if (!hasExfilEvidence((...ids) => ids.some(i => rt.evidence[i]))) return 'Look for proof of where the files went: Marcus’s computer, the DLP screenshot on Sarah’s PC, or Access Records.';
-    if (!rt.flags.shareRevoked) return 'The SOC workstation’s Security Controls can revoke external share links.';
-    if (s.accounts['m.hale'].status !== 'restricted') return 'A temporary restriction (not dismissal) protects data while HR investigates.';
-    if (!rt.flags.escalated) return 'Security contains and documents; HR, Legal and the CISO decide outcomes. Use Escalation in Security Controls.';
-    return 'File your report from any Incident Report app.';
-  },
+  steps: STEPS,
+  objective(s, rt) { return rt.status === 'reported' ? REVIEW_TEXT : currentStep(STEPS, s, rt).objective; },
+  hint(s, rt) { return stepHint(currentStep(STEPS, s, rt), s, rt); },
   contained: (s) => contained(s),
 
   action(ctx, action, target) {

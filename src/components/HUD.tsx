@@ -2,12 +2,15 @@ import { useState } from 'react';
 import { PEOPLE } from '../missions/common';
 import { MISSIONS } from '../missions/index';
 import type { NpcId } from '../missions/types';
-import { health, hintText, objectiveText, phoneBadgeTotal } from '../services/missionEngine';
+import { health, objectiveText, phoneBadgeTotal } from '../services/missionEngine';
+import { stepInfo } from '../game/guide';
+import { world } from './GameCanvas';
+import { requestHint } from './HintCoach';
 import { playSfx, setUi, useStore } from '../store/gameStore';
 import type { HudNotification } from '../types';
 import MiniMap from './MiniMap';
 
-const ROOM_NAME: Record<string, string> = { soc: 'Security Operations Room', server: 'Server Room', office: 'Employee Office', gov: 'Government Data Centre', corridor: 'Corridor' };
+import { ROOM_NAME } from '../game/map';
 
 export function openPhone(app?: string, chatId?: string) {
   playSfx('open');
@@ -19,7 +22,6 @@ export default function HUD({ onInteract, touch }: { onInteract: () => void; tou
   const ui = useStore(s => s.ui);
   const room = ui.room;
   const [collapsed, setCollapsed] = useState(false);
-  const [hint, setHint] = useState<string | null>(null);
   const def = g.currentMission ? MISSIONS[g.currentMission] : null;
   const rt = g.currentMission ? g.missions[g.currentMission] : null;
   const h = health(g);
@@ -27,6 +29,8 @@ export default function HUD({ onInteract, touch }: { onInteract: () => void; tou
   const evCount = rt ? Object.keys(rt.evidence).length : 0;
   const ring = g.phone.ringing;
   const recent = g.notifications.filter(n => g.clock - n.t < 7000 && !g.seen[n.id]).slice(-3);
+  const step = stepInfo(g), gd = world.guide;
+  const callNext = step?.target === 'phone';
   const openNotification = (n: HudNotification) => openPhone(n.app === 'system' ? undefined : n.app, n.chatId);
 
   return (
@@ -41,9 +45,12 @@ export default function HUD({ onInteract, touch }: { onInteract: () => void; tou
             {rt?.status === 'active' && <span className="tag bad">● Active incident</span>}
             {rt?.status === 'reported' && <span className="tag good">✓ Reported</span>}
           </div>
-          <div className="objective" aria-live="polite"><span>Objective</span>{objectiveText(g)}</div>
-          {g.settings.hints && <button className="link-btn" onClick={() => setHint(hint ? null : hintText(g))}>{hint ? 'Hide hint' : '💡 Need a hint?'}</button>}
-          {hint && <div className="hint">{hint}</div>}
+          <div className="objective" aria-live="polite">
+            <span>Objective{step && step.total ? <em> · step {step.index} of {step.total}</em> : null}</span>{objectiveText(g)}
+            {step && step.total > 0 && <div className="steps" aria-hidden>{Array.from({ length: step.total }, (_, i) => <i key={i} className={i < step.index - 1 ? 'done' : i === step.index - 1 ? 'now' : ''} />)}</div>}
+            {gd && <div className="goto">🧭 {gd.kind === 'phone' ? 'Open your phone (P)' : <>{gd.label} · <b>{gd.room}</b></>}</div>}
+          </div>
+          {g.settings.hints && <button className="link-btn" onClick={requestHint}>💡 Need a hint? <kbd>H</kbd></button>}
         </>}
       </section>
 
@@ -93,7 +100,7 @@ export default function HUD({ onInteract, touch }: { onInteract: () => void; tou
       <section className="hud-actions">
         {ui.focus && !touch && <div className="prompt"><kbd>E</kbd> {ui.focus.label}</div>}
         <div className="action-row">
-          <button className="hud-btn" onClick={() => openPhone()} aria-label={`Smartphone (P)${badge ? `, ${badge} unread` : ''}`}>📱<span>Phone</span>{badge > 0 && <i className="badge">{badge}</i>}<kbd>P</kbd></button>
+          <button className={`hud-btn ${callNext ? 'attention' : ''}`} onClick={() => openPhone()} aria-label={`Smartphone (P)${badge ? `, ${badge} unread` : ''}`}>📱<span>Phone</span>{badge > 0 && <i className="badge">{badge}</i>}<kbd>P</kbd></button>
           <button className="hud-btn" onClick={() => { playSfx('open'); setUi({ overlay: { kind: 'evidence' } }); }} aria-label={`Evidence inventory (Tab), ${evCount} items`}>🗂️<span>Evidence</span>{evCount > 0 && <i className="badge neutral">{evCount}</i>}<kbd>Tab</kbd></button>
           <button className={`hud-btn interact ${ui.focus ? 'ready' : ''}`} onClick={onInteract} disabled={!ui.focus} aria-label={ui.focus ? ui.focus.label : 'Nothing to interact with'}>✋<span>{touch && ui.focus ? ui.focus.label.split(' (')[0] : 'Interact'}</span><kbd>E</kbd></button>
         </div>

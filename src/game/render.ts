@@ -1,7 +1,7 @@
 import type { NpcId } from '../missions/types';
 import type { DeviceStatus } from '../types';
 import { drawCharacter, LOOKS, OUTLINE } from './characters';
-import { COLS, FURNITURE, GRID, NPC_SPOTS, ROOMS, ROWS, TILE, WORLD_H, WORLD_W, type Furniture } from './map';
+import { COLS, CORRIDORS, ENTRANCE, FURNITURE, GRID, NPC_SPOTS, ROOMS, ROWS, TILE, WORLD_H, WORLD_W, type Furniture } from './map';
 
 const SS = 2; // static layer supersampling for crisp zoom
 const OL = OUTLINE;
@@ -39,7 +39,10 @@ function dropShadow(c: CanvasRenderingContext2D, x: number, y: number, w: number
 const accentFor = (cell: string | undefined) => ROOMS.find(r => r.id === cell)?.accent ?? (cell === 'corridor' || cell === 'door' || cell === 'entrance' ? '#14b8a6' : null);
 
 /* ---------------- static layer ---------------- */
+let STATIC: HTMLCanvasElement | null = null;
+/** The floor plan never changes during play, so it is painted once and shared (intro, game, restarts). */
 export function buildStaticLayer(): HTMLCanvasElement {
+  if (STATIC) return STATIC;
   const cv = document.createElement('canvas');
   cv.width = WORLD_W * SS; cv.height = WORLD_H * SS;
   const c = cv.getContext('2d')!;
@@ -52,25 +55,50 @@ export function buildStaticLayer(): HTMLCanvasElement {
     if (cell === 'wall') continue;
     const room = ROOMS.find(r => r.id === cell);
     const px = x * TILE, py = y * TILE;
-    if (room?.id === 'office') {
+    const style = room?.style;
+    if (style === 'wood') {
       // warm wood planks with dark seams
-      c.fillStyle = room.floor[(y + (x >> 1)) % 2]; c.fillRect(px, py, TILE, TILE);
-      // wood grain
+      c.fillStyle = room!.floor[(y + (x >> 1)) % 2]; c.fillRect(px, py, TILE, TILE);
       c.strokeStyle = 'rgba(60,35,15,.18)'; c.lineWidth = 0.7;
       for (let i = 0; i < 3; i++) { const gy = py + 7 + i * 9 + ((x * 7 + y * 3 + i * 5) % 4); c.beginPath(); c.moveTo(px, gy); c.bezierCurveTo(px + 10, gy - 1.5, px + 20, gy + 1.5, px + TILE, gy); c.stroke(); }
       c.fillStyle = 'rgba(255,240,220,.05)'; c.fillRect(px, py + 1, TILE, 2);
       c.fillStyle = 'rgba(30,18,8,.35)'; c.fillRect(px, py + TILE - 1, TILE, 1);
       if ((x + y * 3) % 4 === 0) c.fillRect(px + TILE - 1, py, 1, TILE);
+    } else if (style === 'carpet') {
+      // carpet tiles laid in alternating directions
+      c.fillStyle = room!.floor[(x + y) % 2]; c.fillRect(px, py, TILE, TILE);
+      c.strokeStyle = 'rgba(255,255,255,.045)'; c.lineWidth = 0.8;
+      for (let i = 4; i < TILE; i += 5) { c.beginPath(); (x + y) % 2 ? (c.moveTo(px + i, py + 1), c.lineTo(px + i, py + TILE - 1)) : (c.moveTo(px + 1, py + i), c.lineTo(px + TILE - 1, py + i)); c.stroke(); }
+      c.fillStyle = 'rgba(0,0,0,.12)'; c.fillRect(px, py + TILE - 1, TILE, 1); c.fillRect(px + TILE - 1, py, 1, TILE);
+    } else if (style === 'tile') {
+      // glazed cafeteria tiles with grout and a checker accent
+      c.fillStyle = room!.floor[(x + y) % 2]; c.fillRect(px, py, TILE, TILE);
+      c.fillStyle = 'rgba(255,255,255,.25)'; c.fillRect(px + 2, py + 2, TILE - 4, 2);
+      c.fillStyle = 'rgba(80,60,40,.22)'; c.fillRect(px, py + TILE - 1.5, TILE, 1.5); c.fillRect(px + TILE - 1.5, py, 1.5, TILE);
+      if ((x + y) % 4 === 0) { c.fillStyle = 'rgba(249,115,22,.12)'; c.fillRect(px + 12, py + 12, 8, 8); }
+    } else if (style === 'marble') {
+      // polished stone slabs with soft veins and a reflective sheen
+      c.fillStyle = room!.floor[((x >> 1) + (y >> 1)) % 2]; c.fillRect(px, py, TILE, TILE);
+      c.strokeStyle = 'rgba(120,113,108,.22)'; c.lineWidth = 0.7;
+      const v = (x * 37 + y * 91) % 17;
+      c.beginPath(); c.moveTo(px, py + v + 4); c.bezierCurveTo(px + 10, py + v - 2, px + 18, py + v + 12, px + TILE, py + v + 6); c.stroke();
+      c.fillStyle = 'rgba(255,255,255,.18)'; c.fillRect(px + 1, py + 1, TILE - 2, 1.5);
+      if (x % 2 === 1) { c.fillStyle = 'rgba(87,83,78,.25)'; c.fillRect(px + TILE - 1, py, 1, TILE); }
+      if (y % 2 === 1) { c.fillStyle = 'rgba(87,83,78,.25)'; c.fillRect(px, py + TILE - 1, TILE, 1); }
+    } else if (style === 'concrete') {
+      c.fillStyle = room!.floor[(x * 3 + y) % 2]; c.fillRect(px, py, TILE, TILE);
+      for (let i = 0; i < 10; i++) { const n = (x * 53 + y * 97 + i * 31) % 991; c.fillStyle = n % 3 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.1)'; c.fillRect(px + (n % 30), py + ((n >> 2) % 30), 1.5, 1.5); }
+      if (x % 3 === 0) { c.fillStyle = 'rgba(0,0,0,.2)'; c.fillRect(px, py, 1, TILE); }
     } else if (room) {
       // metal floor plates with bevel and rivets
       c.fillStyle = room.floor[(x + y) % 2]; c.fillRect(px, py, TILE, TILE);
-      // subtle panel seams + speckle so the floor reads as a real surface
       c.fillStyle = 'rgba(255,255,255,.035)'; c.fillRect(px + 1, py + 1, TILE - 2, 1);
       c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(px, py + TILE - 1, TILE, 1); c.fillRect(px + TILE - 1, py, 1, TILE);
       for (let i = 0; i < 6; i++) { const n = (x * 73 + y * 151 + i * 37) % 997; c.fillStyle = n % 2 ? 'rgba(255,255,255,.035)' : 'rgba(0,0,0,.06)'; c.fillRect(px + (n % 29) + 1, py + ((n >> 3) % 29) + 1, 1.4, 1.4); }
       c.fillStyle = 'rgba(255,255,255,.09)';
       for (const [a, b] of [[4, 4], [TILE - 4, TILE - 4]]) { c.beginPath(); c.arc(px + a, py + b, 0.8, 0, Math.PI * 2); c.fill(); }
-      if (room.id === 'server' && (x + y) % 3 === 0) { c.fillStyle = 'rgba(15,23,42,.5)'; for (let i = 0; i < 4; i++) c.fillRect(px + 8, py + 9 + i * 4, TILE - 16, 1.6); } // vent grilles
+      if ((room.id === 'server' || room.id === 'comms') && (x + y) % 3 === 0) { c.fillStyle = 'rgba(15,23,42,.5)'; for (let i = 0; i < 4; i++) c.fillRect(px + 8, py + 9 + i * 4, TILE - 16, 1.6); } // vent grilles
+      if (room.id === 'power' && (x === room.x0 || x === room.x1)) { c.fillStyle = 'rgba(250,204,21,.35)'; c.fillRect(x === room.x0 ? px : px + TILE - 4, py, 4, TILE); }
     } else {
       // corridor: lighter steel plates
       c.fillStyle = (x + y) % 2 ? '#525b6f' : '#4c5568'; c.fillRect(px, py, TILE, TILE);
@@ -79,11 +107,15 @@ export function buildStaticLayer(): HTMLCanvasElement {
       if (cell === 'entrance') { c.fillStyle = '#26324a'; c.fillRect(px, py, TILE, TILE); }
     }
   }
-  // corridor guide stripes
-  c.fillStyle = 'rgba(20,184,166,.16)';
-  c.fillRect(21.3 * TILE, 1 * TILE, 1.4 * TILE, 28 * TILE); c.fillRect(1 * TILE, 14.3 * TILE, 42 * TILE, 0.4 * TILE);
-  c.strokeStyle = 'rgba(94,234,212,.2)'; c.lineWidth = 1.5; c.setLineDash([10, 8]);
-  c.beginPath(); c.moveTo(22 * TILE, 1 * TILE); c.lineTo(22 * TILE, 29 * TILE); c.moveTo(1 * TILE, 14.5 * TILE); c.lineTo(43 * TILE, 14.5 * TILE); c.stroke(); c.setLineDash([]);
+  // corridor guide stripes along the long axis of every hallway
+  for (const k of CORRIDORS) {
+    const w = k.x1 - k.x0 + 1, h = k.y1 - k.y0 + 1;
+    if (Math.max(w, h) < 4) continue;
+    c.fillStyle = 'rgba(20,184,166,.14)'; c.strokeStyle = 'rgba(94,234,212,.2)'; c.lineWidth = 1.5; c.setLineDash([10, 8]); c.beginPath();
+    if (w >= h) { const cy = (k.y0 + h / 2) * TILE; c.fillRect(k.x0 * TILE, cy - 6, w * TILE, 12); c.moveTo(k.x0 * TILE, cy); c.lineTo((k.x1 + 1) * TILE, cy); }
+    else { const cx = (k.x0 + w / 2) * TILE; c.fillRect(cx - 6, k.y0 * TILE, 12, h * TILE); c.moveTo(cx, k.y0 * TILE); c.lineTo(cx, (k.y1 + 1) * TILE); }
+    c.stroke(); c.setLineDash([]);
+  }
 
   /* doorways: hazard stripes + sliding door rails */
   for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (GRID[y][x] === 'door') {
@@ -146,16 +178,20 @@ export function buildStaticLayer(): HTMLCanvasElement {
     c.fillStyle = g; c.fillRect(cx - r, cy - r, r * 2, r * 2);
   };
   c.globalCompositeOperation = 'lighter';
-  const warm: Record<string, string> = { soc: 'rgba(120,220,255,.07)', server: 'rgba(140,150,255,.07)', office: 'rgba(255,214,160,.10)', gov: 'rgba(255,200,140,.07)' };
-  for (const r of ROOMS) for (let ly = r.y0 + 3; ly <= r.y1 - 1; ly += 5) for (let lx = r.x0 + 3; lx <= r.x1 - 1; lx += 6) pool(lx * TILE, ly * TILE, 4.2 * TILE, warm[r.id]);
-  for (let ly = 3; ly < 28; ly += 6) pool(22 * TILE, ly * TILE, 3.4 * TILE, 'rgba(200,255,250,.06)');
+  for (const r of ROOMS) for (let ly = r.y0 + 2; ly <= r.y1; ly += 5) for (let lx = r.x0 + 2; lx <= r.x1; lx += 6) pool((lx + 0.5) * TILE, (ly + 0.5) * TILE, 4.2 * TILE, r.light);
+  for (const k of CORRIDORS) {
+    const cx = (k.x0 + k.x1 + 1) / 2, cy = (k.y0 + k.y1 + 1) / 2, horiz = k.x1 - k.x0 >= k.y1 - k.y0;
+    for (let i = horiz ? k.x0 + 1 : k.y0 + 1; i <= (horiz ? k.x1 : k.y1); i += 6) pool((horiz ? i : cx) * TILE, (horiz ? cy : i) * TILE, 3.2 * TILE, 'rgba(200,255,250,.05)');
+  }
   c.globalCompositeOperation = 'source-over';
 
   /* entrance mat & sign */
-  box(c, 20.6 * TILE, 28.2 * TILE, 2.8 * TILE, 1.6 * TILE, 7, '#0f766e', '#14b8a6');
-  c.fillStyle = '#ecfeff'; c.font = '800 11px Segoe UI, sans-serif'; c.textAlign = 'center'; c.fillText('NEXUS HQ · ENTRANCE', 22 * TILE, 29.25 * TILE);
+  const ex = Math.min(...ENTRANCE.map(e => e.x)), ey = ENTRANCE[0].y, ew = ENTRANCE.length;
+  box(c, (ex - 0.4) * TILE, (ey - 0.8) * TILE, (ew + 0.8) * TILE, 1.6 * TILE, 7, '#0f766e', '#14b8a6');
+  c.fillStyle = '#ecfeff'; c.font = '800 11px Segoe UI, sans-serif'; c.textAlign = 'center'; c.fillText('NEXUS HQ · ENTRANCE', (ex + ew / 2) * TILE, (ey + 0.25) * TILE);
 
   for (const f of FURNITURE) drawFurniture(c, f);
+  STATIC = cv;
   return cv;
 }
 
@@ -583,6 +619,38 @@ function drawFurniture(c: CanvasRenderingContext2D, f: Furniture) {
       dot(c, x + w - 8, y + h - 24, 1, '#38bdf8', 0); c.fillStyle = '#0f172a'; c.font = '700 4px Segoe UI'; c.textAlign = 'center'; c.fillText('18°C', cx, y + h - 2.5);
       break;
     }
+    case 'vending': { // snack machine: glass front with rows of snacks, coin slot
+      dropShadow(c, x + 3, y + 3, w - 6, h - 4, 3);
+      block(c, x + 3, y, w - 6, h - 1, 18, 2.5, '#dc2626', '#991b1b', '#ef4444');
+      box(c, x + 6, y + h - 18, 14, 15, 1.2, '#0f172a', undefined, undefined, 0.8);
+      const snack = ['#facc15', '#22c55e', '#3b82f6', '#f97316', '#e879f9', '#f8fafc'];
+      for (let r = 0; r < 3; r++) for (let k = 0; k < 3; k++) { c.fillStyle = snack[(r * 3 + k + f.x) % snack.length]; c.fillRect(x + 7.5 + k * 4.3, y + h - 16.5 + r * 4.6, 3.2, 3.2); }
+      box(c, x + 21.5, y + h - 16, 4.5, 8, 1, '#1f2937', undefined, undefined, 0.6); dot(c, x + 23.7, y + h - 13, 0.9, '#22c55e', 0);
+      c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(x + 7, y + h - 17.5, 1.5, 13);
+      break;
+    }
+    case 'breaker': { // electrical distribution boards with switch rows and warning stripe
+      dropShadow(c, x + 1, y + 2, w - 2, h - 3, 3);
+      block(c, x + 1, y, w - 2, h - 1, 20, 2, '#9ca3af', '#6b7280', '#cbd5e1');
+      for (let p = 0; p < f.w; p++) {
+        const bx = x + 4 + p * TILE;
+        box(c, bx, y + h - 20, TILE - 8, 17, 1, '#4b5563', '#6b7280', undefined, 0.8);
+        for (let r = 0; r < 3; r++) for (let k = 0; k < 5; k++) { box(c, bx + 2 + k * 4.5, y + h - 18 + r * 5, 3, 3.6, 0.5, '#e5e7eb', undefined, undefined, 0.4); c.fillStyle = (r + k + p) % 4 ? '#16a34a' : '#dc2626'; c.fillRect(bx + 2.7 + k * 4.5, y + h - 17.4 + r * 5, 1.6, 1.4); }
+      }
+      c.save(); c.beginPath(); c.rect(x + 3, y + 2, w - 6, 4); c.clip(); c.fillStyle = '#eab308'; c.fillRect(x, y, w, 8);
+      c.fillStyle = '#111827'; for (let i = -8; i < w; i += 6) { c.beginPath(); c.moveTo(x + i, y + 6); c.lineTo(x + i + 3, y + 6); c.lineTo(x + i + 7, y + 2); c.lineTo(x + i + 4, y + 2); c.fill(); }
+      c.restore();
+      break;
+    }
+    case 'gate': { // security speed gates: pedestals with glass flaps (non-solid so the entrance stays open)
+      for (let i = 0; i <= f.w; i += 2) {
+        const gx = x + i * TILE - (i === f.w ? 6 : 0);
+        dropShadow(c, gx, y + 8, 6, 18, 2); box(c, gx, y + 6, 6, 20, 2, '#cbd5e1', '#f1f5f9', '#94a3b8', 1);
+        dot(c, gx + 3, y + 10, 1.2, '#22c55e', 0.4);
+        if (i < f.w) { c.fillStyle = 'rgba(186,230,253,.45)'; c.fillRect(gx + 6, y + 14, 14, 4); c.fillRect(gx + TILE * 2 - 20, y + 14, 14, 4); }
+      }
+      break;
+    }
     /* ---- decorative props (not solid) ---- */
     case 'bin': {
       c.fillStyle = 'rgba(5,4,12,.3)'; c.beginPath(); c.ellipse(x + 17, y + 22, 7, 3, 0, 0, Math.PI * 2); c.fill();
@@ -670,6 +738,9 @@ export interface FrameInput {
   questNpc: NpcId | null;
   fx: { name: string; target: string; t: number }[];
   incident: boolean;
+  /** route to the next objective; `strong` after the player has been stuck for a while */
+  guide?: { path: { x: number; y: number }[]; tx: number; ty: number; label: string; strong: boolean } | null;
+  dpr?: number;
 }
 
 export function drawFrame(c: CanvasRenderingContext2D, stat: HTMLCanvasElement, f: FrameInput) {
@@ -695,8 +766,7 @@ export function drawFrame(c: CanvasRenderingContext2D, stat: HTMLCanvasElement, 
     const label = r.name.toUpperCase() + (a === 'alert' ? '  ⚠ ALERT' : a === 'warn' ? '  ! CHECK' : '');
     c.font = '700 10px Segoe UI, sans-serif'; c.textAlign = 'left';
     const tw = c.measureText(label).width + 14;
-    const ly = r.id === 'office' || r.id === 'gov' ? (r.y1 + 1) * TILE - 18 : r.y0 * TILE + (r.id === 'soc' ? h - 18 : h - 18);
-    const lx = r.id === 'soc' || r.id === 'office' ? x + 8 : x + w - tw - 8;
+    const ly = y + h - 18, lx = (r.x0 + r.x1) / 2 < COLS / 2 ? x + 8 : x + w - tw - 8;
     c.fillStyle = a === 'alert' ? 'rgba(127,29,29,.92)' : a === 'warn' ? 'rgba(124,45,18,.9)' : 'rgba(15,23,42,.8)';
     rr(c, lx, ly, tw, 15, 4); c.fill();
     c.fillStyle = '#fff'; c.fillText(label, lx + 7, ly + 11);
@@ -723,6 +793,9 @@ export function drawFrame(c: CanvasRenderingContext2D, stat: HTMLCanvasElement, 
 
   // the object you can interact with glows (people are highlighted by their name tag instead)
   if (f.focus && f.focus.kind !== 'npc') drawGlow(c, glowTargets(f.focus.kind, f.focus.id), pulse, cam.scale);
+
+  // guide path to the next objective, painted on the floor
+  if (f.guide) drawGuidePath(c, f.guide, t, f.reduced);
 
   // characters sorted by depth
   const actors: { y: number; draw: () => void }[] = [];
@@ -762,6 +835,9 @@ export function drawFrame(c: CanvasRenderingContext2D, stat: HTMLCanvasElement, 
     }
   }
 
+  // objective marker above the target, drawn over everything in the world
+  if (f.guide) drawGuideMarker(c, f.guide, t, f.reduced);
+
   // vignette during incidents
   c.setTransform(1, 0, 0, 1, 0, 0);
   if (f.incident) {
@@ -769,6 +845,65 @@ export function drawFrame(c: CanvasRenderingContext2D, stat: HTMLCanvasElement, 
     g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(80,0,0,${0.18 + (f.reduced ? 0 : pulse * 0.08)})`);
     c.fillStyle = g; c.fillRect(0, 0, vw, vh);
   }
+  if (f.guide) drawEdgePointer(c, f, pulse);
+}
+
+/* ---------------- guide: floor arrows, target marker, edge pointer ---------------- */
+const GUIDE = '#facc15';
+function drawGuidePath(c: CanvasRenderingContext2D, g: NonNullable<FrameInput['guide']>, t: number, reduced: boolean) {
+  const p = g.path; if (p.length < 2) return;
+  const gap = 26, shift = reduced ? 0 : (t / 28) % gap;
+  // soft glowing trail
+  c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+  c.beginPath(); c.moveTo(p[0].x, p[0].y); for (const q of p.slice(1)) c.lineTo(q.x, q.y);
+  c.strokeStyle = `rgba(250,204,21,${g.strong ? 0.22 : 0.12})`; c.lineWidth = g.strong ? 14 : 10; c.stroke();
+  // moving chevrons
+  let along = gap - shift, total = 0;
+  for (let i = 1; i < p.length; i++) {
+    const a = p[i - 1], b = p[i], len = Math.hypot(b.x - a.x, b.y - a.y), ang = Math.atan2(b.y - a.y, b.x - a.x);
+    while (along <= total + len) {
+      const k = (along - total) / len, x = a.x + (b.x - a.x) * k, y = a.y + (b.y - a.y) * k;
+      if (along > 18) {
+        c.save(); c.translate(x, y); c.rotate(ang);
+        const s = g.strong ? 1.25 : 1;
+        c.beginPath(); c.moveTo(-5 * s, -6 * s); c.lineTo(3 * s, 0); c.lineTo(-5 * s, 6 * s);
+        c.strokeStyle = 'rgba(20,16,30,.7)'; c.lineWidth = 5.5 * s; c.stroke();
+        c.strokeStyle = GUIDE; c.lineWidth = 3 * s; c.stroke();
+        c.restore();
+      }
+      along += gap;
+    }
+    total += len;
+  }
+  // target ring on the floor
+  const pulse = reduced ? 0.5 : (t / 900) % 1;
+  c.strokeStyle = `rgba(250,204,21,${0.9 - pulse * 0.8})`; c.lineWidth = 2.5;
+  c.beginPath(); c.ellipse(g.tx, g.ty + 2, 12 + pulse * 14, (12 + pulse * 14) * 0.55, 0, 0, Math.PI * 2); c.stroke();
+  c.restore();
+}
+function drawGuideMarker(c: CanvasRenderingContext2D, g: NonNullable<FrameInput['guide']>, t: number, reduced: boolean) {
+  const bob = reduced ? 0 : Math.sin(t / 260) * 4, x = g.tx, y = g.ty - 52 + bob;
+  c.save();
+  c.beginPath(); c.moveTo(x - 9, y); c.lineTo(x + 9, y); c.lineTo(x, y + 12); c.closePath();
+  c.fillStyle = GUIDE; c.fill(); c.strokeStyle = OL; c.lineWidth = 2.2; c.lineJoin = 'round'; c.stroke();
+  c.font = '800 9px Segoe UI, sans-serif'; c.textAlign = 'center';
+  const tw = c.measureText(g.label).width + 12;
+  box(c, x - tw / 2, y - 18, tw, 14, 7, 'rgba(23,19,31,.88)', undefined, undefined, 1.4);
+  c.fillStyle = '#fef9c3'; c.fillText(g.label, x, y - 8);
+  c.restore();
+}
+function drawEdgePointer(c: CanvasRenderingContext2D, f: FrameInput, pulse: number) {
+  const g = f.guide!, s = f.cam.scale, dpr = f.dpr ?? 1;
+  const sx = (g.tx - f.cam.x) * s + f.vw / 2, sy = (g.ty - f.cam.y) * s + f.vh / 2;
+  const m = 46 * dpr;
+  if (sx > m && sx < f.vw - m && sy > m && sy < f.vh - m) return;
+  const cx = f.vw / 2, cy = f.vh / 2, ang = Math.atan2(sy - cy, sx - cx);
+  const kx = (f.vw / 2 - m) / Math.max(1e-6, Math.abs(Math.cos(ang))), ky = (f.vh / 2 - m) / Math.max(1e-6, Math.abs(Math.sin(ang)));
+  const r = Math.min(kx, ky), x = cx + Math.cos(ang) * r, y = cy + Math.sin(ang) * r;
+  c.save(); c.translate(x, y); c.scale(dpr, dpr);
+  c.beginPath(); c.arc(0, 0, 17 + pulse * 2, 0, Math.PI * 2); c.fillStyle = 'rgba(23,19,31,.85)'; c.fill(); c.strokeStyle = GUIDE; c.lineWidth = 2; c.stroke();
+  c.rotate(ang); c.beginPath(); c.moveTo(-6, -8); c.lineTo(9, 0); c.lineTo(-6, 8); c.closePath(); c.fillStyle = GUIDE; c.fill();
+  c.restore();
 }
 
 function screens(c: CanvasRenderingContext2D, t: number, f: FrameInput) {

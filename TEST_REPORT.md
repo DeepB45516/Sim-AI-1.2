@@ -7,7 +7,7 @@ Date: 9 Dec 2026 · Node + Vite 6 + vitest 3 · Windows 11
 | Command | Result |
 |---------|--------|
 | `npm install` | OK |
-| `npm test` | **32 / 32 tests passed** (3 files) |
+| `npm test` | **34 / 34 tests passed** (3 files) |
 | `npm run build` (`tsc --noEmit` strict + `vite build`) | **OK, no type errors**. JS 405 kB (130 kB gzip), CSS 21 kB |
 | Original templates unchanged | SHA-256 of the three root templates equals the `public/templates/original/` copies |
 | Dev handle `window.__cy` absent from the production bundle | Confirmed |
@@ -67,6 +67,8 @@ Date: 9 Dec 2026 · Node + Vite 6 + vitest 3 · Windows 11
 - Wall collision and sliding work.
 - Restart mission keeps earlier results.
 - Saves survive a JSON round-trip, and corrupted saves are rejected.
+- Guided flow: every mission step targets something that exists, with a clear walkable route from the entrance.
+- The flow moves welcome → mission steps → review in order.
 
 ## 2. Manual browser verification (in-app Chromium pane)
 
@@ -87,6 +89,10 @@ Date: 9 Dec 2026 · Node + Vite 6 + vitest 3 · Windows 11
 | Final performance report: totals / 300, rank, per-mission table, strengths / to-improve | ✔ | OK |
 | Character voices: Marcus spoke with a male voice (Microsoft David), Sarah with a female voice (Microsoft Zira) | ✔ | OK |
 | Old saves: new settings get defaults; a player saved inside moved furniture resumes at the entrance | ✔ | OK |
+| New 11-room map: every room reachable; route drawn from the lobby to each objective | ✔ | OK |
+| Guided flow: tracker shows step N of 9 and advances as steps complete; route recalculates | ✔ | OK |
+| Hint coach: hidden on a new step, hint at 30 s, step-by-step at 75 s, dismiss works, H key | ✔ | OK |
+| Phone viewport: coach, edge pointer and floor arrows readable | ✔ | OK |
 | Production build (`vite preview`): new game, intro, dialogue, tablet template, synced chats | ✔ | OK |
 
 ## 3. Defects found and fixed during testing

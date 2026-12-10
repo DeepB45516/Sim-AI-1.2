@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { PEOPLE } from '../missions/common';
 import type { NpcId } from '../missions/types';
 import { cameraScale, clampCamera, input, nearestInteract, stepPlayer, type Dir } from '../game/engine';
+import { findPath, resolveTarget, stepInfo, type Guide } from '../game/guide';
 import { interactables, roomAt, type Interact } from '../game/map';
 import { buildStaticLayer, drawFrame } from '../game/render';
 import { audio } from '../services/audio';
@@ -14,7 +15,12 @@ export const world = {
   player: { x: 0, y: 0, dir: 'up' as Dir },
   focus: null as Interact | null,
   room: 'corridor' as RoomId,
-  loaded: false
+  loaded: false,
+  /** where the current objective is, and the route there (also read by the mini-map and HUD) */
+  guide: null as Guide | null,
+  path: [] as { x: number; y: number }[],
+  /** 0 = normal, 1 = hint shown, 2 = player seems stuck: stronger guidance */
+  hintLevel: 0
 };
 
 const NPC_LABEL = (id: NpcId) => `Talk to ${PEOPLE[id].name.split(' ')[0]} (${PEOPLE[id].role})`;
@@ -45,7 +51,7 @@ export default function GameCanvas({ paused }: { paused: boolean }) {
     world.player = { x: g0.player.x, y: g0.player.y, dir: g0.player.dir }; world.loaded = true;
     let cam = { x: world.player.x, y: world.player.y, scale: 1 };
     let raf = 0, last = performance.now(), walk = 0, stepT = 0;
-    let lastFocusKey = '';
+    let lastFocusKey = '', lastPath = 0;
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       cv.width = Math.round(cv.clientWidth * dpr); cv.height = Math.round(cv.clientHeight * dpr);
@@ -69,6 +75,15 @@ export default function GameCanvas({ paused }: { paused: boolean }) {
       world.focus = focus;
       const key = focus ? focus.kind + focus.id : '';
       if (key !== lastFocusKey) { lastFocusKey = key; setUi({ focus: focus ? { label: focus.label, kind: focus.kind } : null }); }
+      // guided flow: route to the current objective (recomputed a few times a second)
+      if (now - lastPath > 280) {
+        lastPath = now;
+        const info = g.settings.guide ? stepInfo(g) : null;
+        const tg = info ? resolveTarget(info.target, world.player.x, world.player.y) : null;
+        world.guide = tg;
+        world.path = tg && tg.kind === 'place' ? findPath(world.player.x, world.player.y, tg.x, tg.y) : [];
+      }
+      const gd = world.guide && world.guide.kind === 'place' ? world.guide : null;
       // camera
       const vw = cv.width, vh = cv.height;
       const dpr = cv.width / Math.max(1, cv.clientWidth);
@@ -82,7 +97,8 @@ export default function GameCanvas({ paused }: { paused: boolean }) {
         player: { ...world.player, walk: moving ? walk : null },
         devices: g.devices, roomAlerts: roomAlerts(g),
         focus: focus ? { x: focus.x, y: focus.y, kind: focus.kind, id: focus.id } : null,
-        questNpc: questNpc(g), fx: st.ui.fx, incident
+        questNpc: questNpc(g), fx: st.ui.fx, incident, dpr,
+        guide: gd && !st.ui.dialogue ? { path: world.path, tx: gd.x, ty: gd.y, label: gd.label, strong: world.hintLevel >= 2 } : null
       });
     };
     raf = requestAnimationFrame(frame);

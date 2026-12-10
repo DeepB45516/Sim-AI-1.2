@@ -15,15 +15,16 @@ import type {
 } from '../types';
 import { MISSION_IDS } from '../types';
 import { scoreMission } from './scoringEngine';
+import { ROOM_NAME } from '../game/map';
 
 export const SAVE_VERSION = 3;
 export const TILE = 32;
-export const PLAYER_START = { x: 21.5 * TILE, y: 27 * TILE };
+export const PLAYER_START = { x: 31 * TILE, y: 41.4 * TILE }; // just inside the main entrance
 export const RING_TIMEOUT = 25000;
 export const NEXT_MISSION_DELAY = 10000;
 
 export const DEFAULT_SETTINGS: Settings = {
-  music: 0.35, sfx: 0.7, muted: false, reducedMotion: false, displayMode: 'auto', controls: 'auto', hints: true, timers: true, voices: true, playerVoice: 'male'
+  music: 0.35, sfx: 0.7, muted: false, reducedMotion: false, displayMode: 'auto', controls: 'auto', hints: true, timers: true, voices: true, playerVoice: 'male', guide: true
 };
 
 const emptyRuntime = (id: MissionId, status: MissionRuntime['status']): MissionRuntime =>
@@ -478,7 +479,7 @@ export function pcViewModel(s: GameState, profileId: string) {
         : [{ action: 'isolate', target: d.id, label: 'Isolate from network', confirm: `Isolate ${d.short} from the network?${d.critical ? ' This is a core device.' : ''}` }];
     return {
       id: d.id, name: d.name, short: d.short, kind: d.kind, role: d.role, status: st, statusLabel: STATUS_LABEL[st], x: d.x, y: d.y,
-      details: [['IP address', d.ip], ['Location', ({ soc: 'Security Operations', server: 'Server Room', office: 'Employee Office', gov: 'Government Data Centre', corridor: 'External' } as const)[d.room]], ['Critical', d.critical ? 'Yes — essential service' : 'No']],
+      details: [['IP address', d.ip], ['Location', (d.room === 'corridor' ? 'External' : ROOM_NAME[d.room])], ['Critical', d.critical ? 'Yes — essential service' : 'No']],
       conns: dc.map(c => ({ label: c.label, state: c.status === 'blocked' ? 'Blocked' : c.malicious ? 'Suspicious' : 'Allowed', tone: CONN_TONE(c),
         buttons: !active ? [] : c.status === 'blocked' ? [{ action: 'allow-conn', target: c.id, label: 'Allow connection' }] : [{ action: 'block-conn', target: c.id, label: 'Block connection', confirm: c.critical ? `Block ${c.label}? This is an essential service.` : '' }] })),
       actions,

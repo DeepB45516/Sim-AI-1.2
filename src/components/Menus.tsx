@@ -74,7 +74,8 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
           <label htmlFor="set-pvoice">Your character’s voice</label>
           <select id="set-pvoice" value={s.playerVoice} onChange={e => set({ playerVoice: e.target.value as Settings['playerVoice'] })}><option value="female">Female</option><option value="male">Male</option></select>
           <label htmlFor="set-rm">Reduced motion</label><input id="set-rm" type="checkbox" checked={s.reducedMotion} onChange={e => set({ reducedMotion: e.target.checked })} />
-          <label htmlFor="set-hints">Show hint button</label><input id="set-hints" type="checkbox" checked={s.hints} onChange={e => set({ hints: e.target.checked })} />
+          <label htmlFor="set-guide">Guide path to the next objective</label><input id="set-guide" type="checkbox" checked={s.guide} onChange={e => set({ guide: e.target.checked })} />
+          <label htmlFor="set-hints">Hints (button, and Alex steps in when you seem stuck)</label><input id="set-hints" type="checkbox" checked={s.hints} onChange={e => set({ hints: e.target.checked })} />
           <label htmlFor="set-timers">Time pressure (incidents can escalate if ignored)</label><input id="set-timers" type="checkbox" checked={s.timers} onChange={e => set({ timers: e.target.checked })} />
           <label htmlFor="set-display">Phone display</label>
           <select id="set-display" value={s.displayMode} onChange={e => set({ displayMode: e.target.value as Settings['displayMode'] })}>

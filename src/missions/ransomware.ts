@@ -1,6 +1,6 @@
 import type { AccessRecord, Alert, ControlGroup, GameState, MissionRuntime } from '../types';
-import { dir, file, homeFolders, lockedBlob, photo, screenshot, PAGE_POLICY, PAGE_STATUS } from './common';
-import type { BackupView, Ctx, DialogueNode, MissionDef, PcProfileDef } from './types';
+import { currentStep, dir, file, homeFolders, lockedBlob, photo, screenshot, stepHint, REVIEW_TEXT, PAGE_POLICY, PAGE_STATUS } from './common';
+import type { BackupView, Ctx, DialogueNode, MissionDef, MissionStep, PcProfileDef } from './types';
 
 /* =====================================================================
    MISSION ONE — DIGITAL HOSTAGE
@@ -8,6 +8,39 @@ import type { BackupView, Ctx, DialogueNode, MissionDef, PcProfileDef } from './
    ===================================================================== */
 
 const F = 'Documents/FIN-SRV-01';
+const usedSrvCtrl = (rt: { opened: string[] }) => rt.opened.some(p => p.startsWith('srv-ctrl'));
+
+/** The guided flow for Mission 1, in the order a responder would work. */
+const STEPS: MissionStep[] = [
+  { id: 'david', objective: 'Meet David in the Server Room — he found the ransom note.', target: 'npc:david',
+    hint: 'Follow the yellow path to the Server Room (top right) and press E next to David.', how: 'Stand next to David and press E (or tap Interact). Ask what happened.',
+    done: (_s, rt) => !!rt.talked.david },
+  { id: 'ctrl', objective: 'Examine the server control computer.', target: 'pc:srv-ctrl',
+    hint: 'The server control computer is on the operations desk in the Server Room.', how: 'Stand in front of the desk and press E. Security Centre opens first: read the alerts.',
+    done: (_s, rt) => usedSrvCtrl(rt) },
+  { id: 'isolate', objective: 'Isolate the infected server FIN-SRV-01 so the ransomware can’t spread.', target: 'pc:srv-ctrl',
+    hint: 'An infected server that stays connected can infect others. Network Monitor lets you isolate a device.', how: 'On the server control computer open Network Monitor → click FIN-SRV-01 → “Isolate from network”.',
+    done: (_s, rt) => !!rt.flags.isolatedAt },
+  { id: 'revoke', objective: 'Cut off the attacker’s access (the old VPN account).', target: 'pc:srv-ctrl',
+    hint: 'Someone logged in with an old account. Security Controls → Accounts lets you cut off that access.', how: 'Security Controls → Jordan Morris (j.morris) → “Revoke active sessions” or “Disable account”.',
+    done: (s) => accessRevoked(s) },
+  { id: 'preserve', objective: 'Preserve the evidence before cleaning anything.', target: 'pc:srv-ctrl',
+    hint: 'Evidence is lost once you wipe. Preserve logs and take a forensic snapshot first.', how: 'Security Controls → Evidence preservation → “Preserve logs & snapshot”. Also collect VPN_Access_Log.txt in Files.',
+    done: (_s, rt) => !!rt.flags.preserved || !!rt.flags.removed },
+  { id: 'remove', objective: 'Remove the ransomware from the isolated server.', target: 'pc:srv-ctrl',
+    hint: (s) => s.devices['file-srv'] === 'compromised' ? 'FILE-SRV-02 got infected too: isolate it in Network Monitor, then clean both.' : 'Security Controls → Threat removal cleans an isolated server.',
+    how: 'Security Controls → Threat removal → “Run threat removal on FIN-SRV-01”.',
+    done: (s, rt) => !!rt.flags.removed && s.devices['file-srv'] !== 'compromised' },
+  { id: 'restore', objective: 'Verify a clean backup and restore the finance files.', target: 'pc:srv-ctrl',
+    hint: 'Backup Manager: verify integrity first. A backup taken after 01:47 may contain encrypted files.', how: 'Backup Manager → “Verify integrity” on each backup → “Restore” one taken BEFORE 01:47 that passes the check.',
+    done: (_s, rt) => !!rt.flags.restored },
+  { id: 'reconnect', objective: 'Reconnect the recovered server.', target: 'pc:srv-ctrl',
+    hint: 'Once restored and clean, reconnect FIN-SRV-01 in the Network Monitor.', how: 'Network Monitor → FIN-SRV-01 → “Reconnect to network”.',
+    done: (s) => s.devices['fin-srv'] === 'normal' },
+  { id: 'report', objective: 'Submit the incident report — Alex is waiting.', target: ['pc:srv-ctrl', 'pc:soc-ws'],
+    hint: 'Open the Incident Report app and attach the evidence that supports your conclusions.', how: 'Incident Report app → pick actor, motive, classification, vector and trend → attach evidence → Submit.',
+    done: (_s, rt) => rt.status === 'reported' }
+];
 const BACKUPS: Record<string, { label: string; time: string; size: string; clean: boolean; note: string }> = {
   'bkp-0614': { label: 'Nightly backup', time: 'Today 02:00', size: '412 GB', clean: false, note: 'Created after 01:47' },
   'bkp-0613': { label: 'Nightly backup', time: 'Yesterday 02:00', size: '409 GB', clean: true, note: 'Offline copy' },
@@ -166,27 +199,9 @@ export const ransomware: MissionDef = {
     }
   },
 
-  objective(s, rt) {
-    if (rt.status === 'reported') return 'Incident closed. Talk to Alex for your review.';
-    if (!rt.talked.david) return 'Investigate the affected server — meet David in the Server Room.';
-    if (!rt.opened.some(p => p.startsWith('srv-ctrl'))) return 'Examine the server control computer in the Server Room.';
-    if (!rt.flags.isolatedAt || !accessRevoked(s)) return 'Contain the ransomware: stop it spreading and cut off the attacker’s access.';
-    if (!rt.flags.removed || s.devices['file-srv'] === 'compromised') return 'Preserve evidence, then remove the threat from the isolated server.';
-    if (!rt.flags.restored) return 'Verify a clean backup and restore the finance files safely.';
-    if (s.devices['fin-srv'] !== 'normal') return 'Reconnect the recovered server once it is clean.';
-    return 'Submit the incident report (Incident Report app) — Alex is waiting.';
-  },
-  hint(s, rt) {
-    if (!rt.talked.david) return 'Walk to the Server Room (top right) and press E next to David.';
-    if (!rt.opened.some(p => p.startsWith('srv-ctrl'))) return 'The server control computer is on the desk at the right side of the Server Room.';
-    if (!rt.flags.isolatedAt) return 'An infected server that stays connected can infect others. Network Monitor lets you isolate a device.';
-    if (!accessRevoked(s)) return 'Someone logged in with an old account. Security Controls → Accounts lets you cut off that access.';
-    if (!rt.flags.preserved) return 'Before cleaning anything, preserve logs and a forensic snapshot — evidence is lost once you wipe.';
-    if (!rt.flags.removed) return 'Security Controls → “Run threat removal” cleans an isolated server.';
-    if (!rt.flags.restored) return 'Backup Manager: verify integrity first. A backup taken after 01:47 may contain encrypted files.';
-    if (s.devices['fin-srv'] !== 'normal') return 'Once restored and clean, reconnect FIN-SRV-01 in the Network Monitor.';
-    return 'Open the Incident Report app and attach the evidence that supports your conclusions.';
-  },
+  steps: STEPS,
+  objective(s, rt) { return rt.status === 'reported' ? REVIEW_TEXT : currentStep(STEPS, s, rt).objective; },
+  hint(s, rt) { return stepHint(currentStep(STEPS, s, rt), s, rt); },
   contained: (s, rt) => !!rt.flags.removed && !!rt.flags.restored && s.devices['fin-srv'] === 'normal' && s.devices['file-srv'] !== 'compromised' && accessRevoked(s),
 
   action(ctx, action, target) {

@@ -44,6 +44,7 @@ Set it at build time, for example `VITE_PLATFORM_URL=/pages/dashboard.html npm r
 | Interact / next line | E (Enter/Space in dialogue, 1–4 for choices) | Interact button |
 | Phone | P | Phone button |
 | Map | M | Mini-map |
+| Hint (press again for step-by-step) | H | 💡 Need a hint? |
 | Evidence | Tab | Evidence button |
 | Pause / close overlay | Esc | ⏸ button / Close |
 
@@ -56,7 +57,8 @@ src/
   types.ts                 GameState, evidence, phone, scoring types
   store/gameStore.ts       tiny external store (useSyncExternalStore), act(draft, events) mutations,
                            UI state, toasts/captions/SFX dispatch, autosave
-  game/                    canvas world: map + collision, character art, renderer, movement/camera
+  game/                    canvas world: map + collision, character art, renderer, movement/camera,
+                           guide.ts (current step, target, path finding for the guide arrows)
   missions/                one file per mission + shared options; index.ts registers them
   services/
     missionEngine.ts       the authoritative rules engine (timeline, actions, evidence, phone, reports,
@@ -117,6 +119,20 @@ Message envelope: `{ __cybodude: 1, sid, type, payload }`.
 browsers and ad/tracker blockers refuse to load opaque-origin frames. If a device has not sent `DEVICE_READY`
 within 3.5 s, the game reloads it with `allow-scripts allow-same-origin` for the rest of the session. The
 same-origin fallback is still isolated by the sid/source/schema checks.
+
+### Map and guided flow
+
+Nexus HQ is a 64 × 44 tile building with 11 rooms joined by looping corridors:
+- **Mission rooms:** Security Operations, Server Room, Employee Office and Government Data Centre.
+- **Other rooms:** the Main Lobby, Cafeteria, Boardroom, Comms Room, Storage & Archive, HR Office and the Power & UPS Room.
+
+Every room can be reached by more than one route. Floors differ by room: wood, carpet, cafeteria tile, marble, concrete and metal plates.
+
+The game plays as one continuous flow, from the welcome through each mission's steps to the review, the next incident and the final report.
+
+- **Steps:** each mission defines `steps` in its file. A step has an objective, a hint, a step-by-step `how`, a target (`npc:…`, `pc:…`, `panel:…` or `phone`) and a `done` check. The first unfinished step is the current objective, and the tracker shows "step N of M" with a progress bar.
+- **Guide path:** animated yellow arrows on the floor lead to the target along a real walkable route (breadth-first search on the tile grid, then smoothed). The route also appears on the mini-map and full map. When the target is off screen, an arrow at the screen edge points to it. When the next step is a phone call, the Phone button pulses. *Settings → Guide path* turns it off.
+- **Hint coach:** after 30 s of game time on one step, Alex offers the hint (spoken if voices are on). After 75 s she gives step-by-step instructions and the guide path gets stronger. H or the hint button asks for help at any time. The timer pauses in menus and dialogue. *Settings → Hints* turns the automatic coach off.
 
 ### Scoring
 

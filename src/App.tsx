@@ -5,6 +5,7 @@ import DialogueBox from './components/DialogueBox';
 import EvidenceInventory from './components/EvidenceInventory';
 import GameCanvas, { world } from './components/GameCanvas';
 import HUD, { openPhone } from './components/HUD';
+import HintCoach, { requestHint } from './components/HintCoach';
 import Intro from './components/Intro';
 import Joystick from './components/Joystick';
 import { HelpPanel, MapOverlay, PauseMenu, SettingsPanel, TitleScreen } from './components/Menus';
@@ -132,6 +133,7 @@ export default function App() {
       if (MOVE.has(e.code)) { if (!st.overlay) { input.keys.add(e.code); e.preventDefault(); } return; }
       if (e.code === 'KeyE' && !st.overlay) { e.preventDefault(); interact(); }
       else if (e.code === 'KeyP') { e.preventDefault(); if (st.overlay?.kind === 'phone') closeOverlay(); else if (!st.overlay) openPhone(); }
+      else if (e.code === 'KeyH' && !st.dialogue) { e.preventDefault(); requestHint(); }
       else if (e.code === 'KeyM') { e.preventDefault(); if (st.overlay?.kind === 'map') closeOverlay(); else if (!st.overlay) setUi({ overlay: { kind: 'map' } }); }
       else if (e.code === 'Tab') { e.preventDefault(); if (st.overlay?.kind === 'evidence') closeOverlay(); else if (!st.overlay) { playSfx('open'); setUi({ overlay: { kind: 'evidence' } }); } }
     };
@@ -183,6 +185,7 @@ export default function App() {
       {overlay?.kind === 'panel' && <DevicePanel id={overlay.id} onClose={closeOverlay} />}
       {overlay?.kind === 'evidence' && <EvidenceInventory onClose={closeOverlay} />}
       {overlay?.kind === 'map' && <MapOverlay onClose={closeOverlay} />}
+      <HintCoach />
       {overlay?.kind === 'pause' && <PauseMenu onResume={closeOverlay} onSettings={() => setUi({ overlay: { kind: 'settings' } })} onHelp={() => setUi({ overlay: { kind: 'help' } })} onRestartMission={restartOne} onRestartAll={restartAll} onTitle={toTitle} />}
       {overlay?.kind === 'settings' && <SettingsPanel onClose={closeOverlay} />}
       {overlay?.kind === 'help' && <HelpPanel onClose={closeOverlay} />}

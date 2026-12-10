@@ -1,5 +1,11 @@
 import type { AccountState, ConnectionState, DeviceStatus, MissionId, Option, RoomId } from '../types';
-import type { FsDir, FsFile, NpcId } from './types';
+import type { FsDir, FsFile, MissionStep, NpcId } from './types';
+import type { GameState, MissionRuntime } from '../types';
+
+/* ---------------- Guided steps ---------------- */
+export const currentStep = (steps: MissionStep[], s: GameState, rt: MissionRuntime) => steps.find(st => !st.done(s, rt)) ?? steps[steps.length - 1];
+export const stepHint = (st: MissionStep, s: GameState, rt: MissionRuntime) => typeof st.hint === 'function' ? st.hint(s, rt) : st.hint;
+export const REVIEW_TEXT = 'Incident closed. Talk to Alex for your review.';
 
 /* ---------------- Network inventory (shared by every mission) ---------------- */
 export interface NetDevice {

@@ -59,6 +59,18 @@ export interface PcProfileDef {
   recordFilter?: (r: AccessRecord) => boolean;
 }
 
+/** Where the guide path leads: 'npc:<id>', 'pc:<profile>', 'panel:<id>', 'phone', or several (the nearest is used). */
+export type GuideTarget = string | string[] | null;
+export interface MissionStep {
+  id: string;
+  objective: string;
+  /** first-level hint (shown on request or after a while) */
+  hint: string | ((s: GameState, rt: MissionRuntime) => string);
+  /** second-level hint: exactly what to do once there */
+  how?: string;
+  target: GuideTarget | ((s: GameState, rt: MissionRuntime) => GuideTarget);
+  done(s: GameState, rt: MissionRuntime): boolean;
+}
 export interface DialogueLine { who: NpcId | 'player' | 'narrator'; text: string }
 export interface DialogueChoice { id: string; label: string }
 export interface DialogueNode { lines: DialogueLine[]; choices?: DialogueChoice[] }
@@ -94,6 +106,8 @@ export interface MissionDef {
   goals: DefenseGoal[];
   start(ctx: Ctx): void;
   event(ctx: Ctx, id: string): void;
+  /** The guided flow: ordered steps; the first unfinished one is the current objective. */
+  steps: MissionStep[];
   objective(s: GameState, rt: MissionRuntime): string;
   hint(s: GameState, rt: MissionRuntime): string;
   contained(s: GameState, rt: MissionRuntime): boolean;

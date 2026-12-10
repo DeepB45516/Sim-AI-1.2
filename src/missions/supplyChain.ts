@@ -1,6 +1,6 @@
 import type { AccessRecord, Alert, ControlGroup, GameState } from '../types';
-import { dir, file, homeFolders, photo, screenshot } from './common';
-import type { DialogueLine, DialogueNode, MissionDef, PcProfileDef, SoftwareView } from './types';
+import { currentStep, dir, file, homeFolders, photo, screenshot, stepHint } from './common';
+import type { DialogueLine, DialogueNode, MissionDef, MissionStep, PcProfileDef, SoftwareView } from './types';
 
 /* =====================================================================
    MISSION THREE — THE SILENT ENEMY
@@ -18,6 +18,40 @@ const F3 = (s: GameState) => s.missions.m3.flags;
 const agentSafe = (s: GameState, id: string) => !!F3(s)[`suspended:${id}`] || (!!F3(s).installed843 && !F3(s).hotfix);
 const c2Blocked = (s: GameState) => s.connections['c-m3-c2'].status === 'blocked' && s.connections['c-m3-c2b'].status === 'blocked';
 const essentialUp = (s: GameState) => s.devices['grid-mon'] !== 'isolated' && s.devices['grid-mon'] !== 'offline' && s.connections['c-m3-grid'].status === 'active';
+const usedTerm = (rt: { opened: string[] }) => rt.opened.some(p => p.startsWith('gov-term'));
+
+/** The guided flow for Mission 3: precise containment that keeps the grid online. */
+const STEPS: MissionStep[] = [
+  { id: 'call', objective: 'Answer James’s call about suspicious infrastructure activity.', target: 'phone',
+    hint: 'Your phone is ringing. Open it (P or the Phone button) and answer. Missed it? Call James back from Recents.', how: 'Press P → tap the green Answer button, or Phone → Recents → James.',
+    done: (_s, rt) => !!rt.flags.briefed || !!rt.talked.james },
+  { id: 'james', objective: 'Go to the Government Data Centre and talk to James.', target: 'npc:james',
+    hint: 'Follow the path to the Government Data Centre (bottom right). James is waiting inside.', how: 'Stand next to James and press E.',
+    done: (_s, rt) => !!rt.talked.james || usedTerm(rt) },
+  { id: 'term', objective: 'Examine the government security terminal.', target: 'pc:gov-term',
+    hint: 'The government security terminal is on the desk on the right side of the Government Data Centre.', how: 'Stand in front of the desk and press E; read Security Centre and Threat Intelligence.',
+    done: (_s, rt) => usedTerm(rt) },
+  { id: 'c2', objective: 'Block the unknown domain both systems keep calling.', target: 'pc:gov-term',
+    hint: 'Both affected hosts talk to the same unknown domain. The Network Monitor or Security Controls can block it.', how: 'Security Controls → cdn-telemetry-sync.example → “Block at firewall & DNS”. Keep the grid telemetry feed allowed.',
+    done: (s) => c2Blocked(s) },
+  { id: 'suspend', objective: 'Suspend only the tampered NetPulse agents.', target: 'pc:gov-term',
+    hint: 'Software Update Manager: verify each NetPulse installation. Suspend only the tampered ones.', how: 'Software Update Manager → “Verify integrity” on each NetPulse install → “Suspend software” only where the hash does not match.',
+    done: (s) => agentSafe(s, 'np-gov') && agentSafe(s, 'np-grid') },
+  { id: 'install', objective: 'Verify and install the genuine replacement package.', target: 'pc:gov-term',
+    hint: (_s, rt) => rt.flags.hotfix ? 'The “hotfix” from the SMS was fake. Remove it and install the verified 8.4.3 package instead.' : 'Only one replacement package matches the vendor notice. Verify before you install.',
+    how: 'Software Update Manager → “Verify package” on 8.4.3 → “Approve & install on affected systems”. Ignore the 8.4.4 “hotfix”.',
+    done: (_s, rt) => !!rt.flags.installed843 && !rt.flags.hotfix },
+  { id: 'grid', objective: 'Make sure grid telemetry is back online.', target: 'pc:gov-term',
+    hint: '40,000 homes rely on GRID-MON-02. Reconnect it and allow its telemetry feed.', how: 'Network Monitor → GRID-MON-02 → “Reconnect to network”; Security Controls → grid-ops feed → “Re-enable telemetry feed”.',
+    done: (s) => essentialUp(s) },
+  { id: 'cert', objective: 'Coordinate with James and the national CERT.', target: 'pc:gov-term',
+    hint: 'This campaign hits other organizations too — coordinate with James and the national CERT.', how: 'Security Controls → Government liaison / national CERT → “Coordinate with James & national CERT”. No public attribution.',
+    done: (_s, rt) => !!rt.flags.escalated },
+  { id: 'report', objective: 'Submit the incident report. Choose the classification the evidence supports.', target: ['pc:gov-term', 'pc:soc-ws'],
+    hint: 'Think carefully: who benefits from quietly reading records — is that crime, warfare, terrorism or espionage?', how: 'Incident Report app → answer each question → attach evidence → Submit.',
+    done: (_s, rt) => rt.status === 'reported' }
+];
+
 const contained = (s: GameState) => c2Blocked(s) && agentSafe(s, 'np-gov') && agentSafe(s, 'np-grid') && !!F3(s).installed843 && !F3(s).hotfix && essentialUp(s) && !!F3(s).escalated;
 
 export const supplyProfiles: PcProfileDef[] = [{
@@ -172,25 +206,9 @@ export const supplyChain: MissionDef = {
     return null;
   },
 
-  objective(s, rt) {
-    if (rt.status === 'reported') return 'Investigation closed. Talk to Alex for your review.';
-    if (!rt.flags.briefed && !rt.talked.james) return 'Answer James’s call about suspicious infrastructure activity.';
-    if (!rt.talked.james && !rt.opened.some(p => p.startsWith('gov-term'))) return 'Investigate suspicious government infrastructure activity — go to the Government Data Centre.';
-    if (!rt.opened.some(p => p.startsWith('gov-term'))) return 'Examine the government security terminal.';
-    if (!c2Blocked(s) || !agentSafe(s, 'np-gov') || !agentSafe(s, 'np-grid')) return 'Contain the compromised software without taking essential services offline.';
-    if (!rt.flags.installed843 || rt.flags.hotfix) return 'Restore trusted software: verify and install a genuine replacement.';
-    if (!essentialUp(s)) return 'Restore the essential grid telemetry service.';
-    if (!rt.flags.escalated) return 'Coordinate with James and the national CERT.';
-    return 'Submit the incident report. Choose the classification the evidence supports.';
-  },
-  hint(s, rt) {
-    if (!rt.opened.some(p => p.startsWith('gov-term'))) return 'The government security terminal is in the lower-right room, near James.';
-    if (!c2Blocked(s)) return 'Both affected hosts talk to the same unknown domain. The Network Monitor or Security Controls can block it.';
-    if (!agentSafe(s, 'np-gov') || !agentSafe(s, 'np-grid')) return 'Software Update Manager: verify each NetPulse installation. Suspend only the tampered ones.';
-    if (!rt.flags.installed843) return 'Only one replacement package matches the vendor notice. Verify before you install.';
-    if (!rt.flags.escalated) return 'This campaign hits other organizations too — coordinate with James and the national CERT.';
-    return 'Think carefully: who benefits from quietly reading records, and is that crime, warfare, terrorism or espionage?';
-  },
+  steps: STEPS,
+  objective(s, rt) { return rt.status === 'reported' ? 'Investigation closed. Talk to Alex for your review.' : currentStep(STEPS, s, rt).objective; },
+  hint(s, rt) { return stepHint(currentStep(STEPS, s, rt), s, rt); },
   contained: (s) => contained(s),
 
   action(ctx, action, target) {
