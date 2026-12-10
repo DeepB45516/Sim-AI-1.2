@@ -18,6 +18,9 @@ export const requestHint = () => window.dispatchEvent(new Event('cy-hint'));
 export default function HintCoach() {
   const g = useStore(s => s.game);
   const dialogue = useStore(s => s.ui.dialogue);
+  const overlay = useStore(s => s.ui.overlay);
+  // Alex stays quiet while a dialogue, report or menu is open, and once every incident is closed
+  const blocked = !!dialogue || !!overlay || g.finished;
   const info = stepInfo(g);
   const key = info?.key ?? '';
   // per-step timer; re-keying is idempotent, so a repeated render can't undo it
@@ -39,7 +42,7 @@ export default function HintCoach() {
 
   // automatic levels
   useEffect(() => {
-    if (!info || !g.settings.hints || dialogue) return;
+    if (!info || !g.settings.hints || blocked) return;
     const stuck = g.clock - track.current.since;
     if (stuck >= COACH_AFTER[1] && track.current.level < 2) raise(2, true);
     else if (stuck >= COACH_AFTER[0] && track.current.level < 1) raise(1, true);
@@ -51,7 +54,7 @@ export default function HintCoach() {
     return () => window.removeEventListener('cy-hint', h);
   });
 
-  if (!info || !shown || dialogue) return null;
+  if (!info || !shown || blocked) return null;
   const tg = world.guide;
   const where = tg ? (tg.kind === 'phone' ? 'Open your phone with P or the Phone button.' : `Follow the yellow arrows to ${tg.room}: ${tg.label.charAt(0).toLowerCase() + tg.label.slice(1)}.`) : '';
   return (

@@ -78,7 +78,7 @@ export function PerformanceReport({ onClose, onRestart }: { onClose: () => void;
           <div><h3>To improve</h3><ul className="fb-list">{improve.length ? improve.map(s => <li key={s} className="warn">◐ {s}</li>) : <li className="good">✓ Nothing major — excellent work.</li>}</ul></div>
         </div>
         <h3>What these incidents teach</h3>
-        <p>Cybercrime seeks profit (Digital Hostage). Insider incidents can stem from conviction rather than greed — and must be investigated fairly (The Hidden Betrayal). State-sponsored actors often aim to spy, not to destroy, which makes their operations cyber espionage rather than cyber warfare (The Silent Enemy).</p>
+        <p className="final-teach">Cybercrime seeks profit (Digital Hostage). Insider incidents can stem from conviction rather than greed — and must be investigated fairly (The Hidden Betrayal). State-sponsored actors often aim to spy, not to destroy, which makes their operations cyber espionage rather than cyber warfare (The Silent Enemy).</p>
         <div className="menu-row"><button className="btn" onClick={onRestart}>⟲ Play again</button><a className="btn primary" href={PLATFORM_URL}>← Back to Cybodude platform</a></div>
       </div>
     </div>

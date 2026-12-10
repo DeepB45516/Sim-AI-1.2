@@ -1,31 +1,146 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { MISSIONS, MISSION_ORDER } from '../missions/index';
+import { loadGame } from '../services/saveManager';
 import { useStore, updateSettings } from '../store/gameStore';
 import type { MissionId, Settings } from '../types';
 import MiniMap from './MiniMap';
 
 export const PLATFORM_URL: string = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_PLATFORM_URL || '../../../../pages/dashboard.html';
 
+/* ---------------- title screen ---------------- */
+const CASES: Record<MissionId, { teaser: string; inspired: string; icon: string }> = {
+  m1: { icon: '🔒', inspired: 'Inspired by Colonial Pipeline, 2021', teaser: 'Ransomware locks the finance servers. Contain it, recover safely from backups and stop it spreading.' },
+  m2: { icon: '🕵️', inspired: 'Inspired by the NSA disclosures, 2013', teaser: 'Confidential files are leaving the company. Tell approved work from real exfiltration, and act fairly.' },
+  m3: { icon: '🛰️', inspired: 'Inspired by SolarWinds, 2020', teaser: 'A trusted software update hides a backdoor. Contain it without switching off the power grid.' }
+};
+
+/** Animated night skyline: Nexus HQ, the city, and power lines carrying energy (pure SVG + CSS, no canvas). */
+function TitleBackdrop() {
+  const rnd = (i: number) => ((i * 9301 + 49297) % 233280) / 233280;
+  const city = Array.from({ length: 34 }, (_, i) => ({ x: i * 60 - 20 + rnd(i) * 30, w: 40 + rnd(i + 7) * 46, h: 60 + rnd(i + 3) * 170 }));
+  const stars = Array.from({ length: 70 }, (_, i) => ({ x: rnd(i * 3 + 1) * 1920, y: rnd(i * 5 + 2) * 420, r: 0.6 + rnd(i + 11) * 1.4, d: rnd(i + 5) * 4 }));
+  const pylons = [140, 520, 1400, 1780];
+  const cables = pylons.slice(0, -1).flatMap((x, i) => [-34, 34].map(o => `M${x + o} 742 Q${(x + pylons[i + 1]) / 2 + o} 840 ${pylons[i + 1] + o} 742`)).filter((_, i) => i !== 2 && i !== 3);
+  return (
+    <svg className="title-backdrop" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMax slice" aria-hidden>
+      <defs>
+        <linearGradient id="tb-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#030712" /><stop offset=".55" stopColor="#0b1a3a" /><stop offset=".82" stopColor="#123b5c" /><stop offset="1" stopColor="#0f766e" /></linearGradient>
+        <radialGradient id="tb-glow" cx=".5" cy="1" r=".6"><stop offset="0" stopColor="#2dd4bf" stopOpacity=".35" /><stop offset="1" stopColor="#2dd4bf" stopOpacity="0" /></radialGradient>
+        <linearGradient id="tb-tower" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#0c1730" /><stop offset=".6" stopColor="#16284a" /><stop offset="1" stopColor="#0a1328" /></linearGradient>
+        <pattern id="tb-win" width="22" height="26" patternUnits="userSpaceOnUse"><rect x="5" y="6" width="12" height="14" rx="1.5" fill="#fde68a" /></pattern>
+        <pattern id="tb-winDim" width="22" height="26" patternUnits="userSpaceOnUse"><rect x="5" y="6" width="12" height="14" rx="1.5" fill="#1e3354" /></pattern>
+      </defs>
+      <rect width="1920" height="1080" fill="url(#tb-sky)" />
+      <rect width="1920" height="1080" fill="url(#tb-glow)" />
+      <g className="tb-stars">{stars.map((s, i) => <circle key={i} cx={s.x} cy={s.y} r={s.r} fill="#fff" style={{ animationDelay: `${s.d}s` }} />)}</g>
+      <g className="tb-aurora"><path d="M-100 330 C300 230 700 400 1000 300 S1700 220 2020 320" stroke="#5eead4" strokeWidth="90" fill="none" opacity=".07" /><path d="M-100 380 C400 300 800 460 1200 350 S1800 300 2020 380" stroke="#818cf8" strokeWidth="70" fill="none" opacity=".06" /></g>
+      {/* far city */}
+      <g fill="#0a1428" opacity=".9">{city.map((b, i) => <rect key={i} x={b.x} y={760 - b.h} width={b.w} height={b.h + 10} />)}</g>
+      <g className="tb-citylights" fill="#fcd34d">{city.flatMap((b, i) => Array.from({ length: Math.floor(b.h / 26) }, (_, r) => rnd(i * 13 + r) > 0.55 ? <rect key={`${i}-${r}`} x={b.x + 8 + (r % 3) * 12} y={770 - b.h + r * 26} width="5" height="7" opacity=".7" style={{ animationDelay: `${rnd(i + r) * 6}s` }} /> : null))}</g>
+      {/* Nexus HQ */}
+      <g className="tb-hq">
+        <rect x="1020" y="330" width="190" height="440" fill="url(#tb-tower)" />
+        <rect x="1027" y="340" width="176" height="420" fill="url(#tb-winDim)" />
+        <rect x="1027" y="340" width="176" height="420" fill="url(#tb-win)" opacity=".85" className="tb-hqlights" />
+        <rect x="1130" y="330" width="12" height="440" fill="#ffb86b" opacity=".18" />
+        <rect x="1008" y="300" width="214" height="34" rx="4" fill="#060d1c" />
+        <text x="1115" y="325" textAnchor="middle" fontFamily="Segoe UI, sans-serif" fontWeight="900" fontSize="26" fill="#5eead4" className="tb-sign">NEXUS</text>
+        <line x1="1115" y1="300" x2="1115" y2="236" stroke="#475569" strokeWidth="3" />
+        <circle cx="1115" cy="232" r="5" fill="#ef4444" className="tb-beacon" />
+      </g>
+      {/* ground */}
+      <rect y="760" width="1920" height="320" fill="#050a14" />
+      <g className="tb-grid" stroke="#14b8a6" strokeOpacity=".18">{Array.from({ length: 25 }, (_, i) => <line key={i} x1={960 + (i - 12) * 30} y1="760" x2={960 + (i - 12) * 260} y2="1080" />)}</g>
+      <g className="tb-gridrows" stroke="#14b8a6" strokeOpacity=".22">{Array.from({ length: 8 }, (_, i) => <line key={i} x1="0" y1={770 + i * i * 6.5} x2="1920" y2={770 + i * i * 6.5} />)}</g>
+      {/* power pylons and cables with travelling energy */}
+      <g stroke="#334155" strokeWidth="5" fill="none">{pylons.map(x => <path key={x} d={`M${x - 46} 1080 L${x - 7} 730 L${x + 7} 730 L${x + 46} 1080 M${x - 52} 742 H${x + 52} M${x - 36} 900 L${x + 36} 820 M${x + 36} 900 L${x - 36} 820`} />)}</g>
+      <g fill="none">{cables.map((d, i) => <g key={i}><path d={d} stroke="#64748b" strokeWidth="2" opacity=".7" /><path d={d} stroke="#5eead4" strokeWidth="4" strokeLinecap="round" className="tb-pulse" style={{ animationDelay: `${i * 0.7}s` }} /></g>)}</g>
+      <rect className="tb-scan" width="1920" height="140" fill="url(#tb-glow)" opacity=".25" />
+    </svg>
+  );
+}
+
 export function TitleScreen({ canContinue, onNew, onContinue, onSettings }: { canContinue: boolean; onNew: () => void; onContinue: () => void; onSettings: () => void }) {
   const [confirmNew, setConfirmNew] = useState(false);
+  const save = useMemo(() => (canContinue ? loadGame() : null), [canContinue]);
+  const current = save?.currentMission ? MISSIONS[save.currentMission] : null;
+  const doneCount = save ? MISSION_ORDER.filter(m => save.missions[m].status === 'reported').length : 0;
+  const status = (m: MissionId) => {
+    const rt = save?.missions[m];
+    if (!rt) return m === 'm1' ? { label: 'First incident', tone: 'next' } : { label: 'Locked', tone: 'locked' };
+    if (rt.status === 'reported') return { label: rt.score ? `Closed · ${rt.score.total}/100` : 'Closed', tone: 'done' };
+    if (rt.status === 'active') return { label: 'In progress', tone: 'active' };
+    if (rt.status === 'available') return { label: 'Up next', tone: 'next' };
+    return { label: 'Locked', tone: 'locked' };
+  };
   return (
     <div className="title-screen">
-      <div className="title-sky" aria-hidden><div className="grid-lines" /><div className="tower t1" /><div className="tower t2" /><div className="tower t3" /></div>
-      <div className="title-card">
-        <div className="title-logo">⛨</div>
-        <h1>CYBODUDE</h1>
-        <h2>Cyber Crisis: Identify &amp; Defend</h2>
-        <p>Three incidents. One office. Investigate, contain and report as the new cybersecurity officer of Nexus Energy &amp; Infrastructure.</p>
-        <div className="title-buttons">
-          {canContinue && <button className="btn primary big" onClick={onContinue} autoFocus>▶ Continue</button>}
-          {confirmNew
-            ? <div className="confirm-row"><span>Start over? Your saved progress will be replaced.</span><button className="btn bad" onClick={onNew}>Yes, new game</button><button className="btn ghost" onClick={() => setConfirmNew(false)}>Cancel</button></div>
-            : <button className={`btn ${canContinue ? '' : 'primary'} big`} onClick={() => canContinue ? setConfirmNew(true) : onNew()} autoFocus={!canContinue}>✦ New game</button>}
-          <button className="btn big" onClick={onSettings}>⚙ Settings</button>
-          <a className="btn ghost" href={PLATFORM_URL}>← Back to Cybodude platform</a>
-        </div>
-        <small className="muted">Fictional training simulation. Inspired by real incidents (Colonial Pipeline 2021, NSA disclosures 2013, SolarWinds 2020) — no real systems, malware or people are involved.</small>
-      </div>
+      <TitleBackdrop />
+      <div className="title-shade" aria-hidden />
+      <header className="title-top">
+        <span className="title-brand"><span className="logo">⛨</span> Cybodude</span>
+        <span className="title-chip">Training simulation · Adult intermediate</span>
+      </header>
+      <main className="title-layout">
+        <section className="title-main">
+          <p className="title-eyebrow">Nexus Energy &amp; Infrastructure · Security Operations</p>
+          <h1 className="title-name">CYBODUDE</h1>
+          <h2 className="title-sub">Cyber Crisis: <span>Identify &amp; Defend</span></h2>
+          <p className="title-lede">Three incidents. One office. You are the new cybersecurity officer: investigate, contain the damage and report what really happened.</p>
+          <ul className="title-meta" aria-label="About this simulation">
+            <li>🗂 3 incidents</li><li>⏱ about 45 minutes</li><li>🎮 keyboard, mouse or touch</li><li>💾 progress saves automatically</li>
+          </ul>
+          <nav className="title-menu" aria-label="Main menu">
+            {canContinue && (
+              <button className="menu-item primary" onClick={onContinue} autoFocus>
+                <span className="mi-icon">▶</span>
+                <span className="mi-text"><b>Continue</b><small>{save?.finished ? 'All incidents closed: see your final report' : current ? `${current.codename}: ${current.title}` : 'Back to the office'}{doneCount ? ` · ${doneCount} of 3 closed` : ''}</small></span>
+                <kbd>Enter</kbd>
+              </button>
+            )}
+            {confirmNew ? (
+              <div className="menu-confirm" role="alertdialog" aria-label="Start a new game?">
+                <span>Start over? Your saved progress will be replaced.</span>
+                <div><button className="btn bad" onClick={onNew} autoFocus>Yes, start over</button><button className="btn ghost" onClick={() => setConfirmNew(false)}>Cancel</button></div>
+              </div>
+            ) : (
+              <button className={`menu-item ${canContinue ? '' : 'primary'}`} onClick={() => canContinue ? setConfirmNew(true) : onNew()} autoFocus={!canContinue}>
+                <span className="mi-icon">✦</span>
+                <span className="mi-text"><b>New game</b><small>{canContinue ? 'Start again from your first day' : 'Start your first day at Nexus'}</small></span>
+                {!canContinue && <kbd>Enter</kbd>}
+              </button>
+            )}
+            <button className="menu-item" onClick={onSettings}>
+              <span className="mi-icon">⚙</span>
+              <span className="mi-text"><b>Settings</b><small>Sound, voices, hints, accessibility</small></span>
+            </button>
+            <a className="menu-item subtle" href={PLATFORM_URL}>
+              <span className="mi-icon">←</span>
+              <span className="mi-text"><b>Back to Cybodude platform</b></span>
+            </a>
+          </nav>
+        </section>
+        <aside className="title-cases" aria-label="Case files">
+          <h3>Case files</h3>
+          <ol>
+            {MISSION_ORDER.map((m, i) => {
+              const st = status(m), d = MISSIONS[m], c = CASES[m];
+              return (
+                <li key={m} className={`case ${st.tone}`} style={{ animationDelay: `${0.15 + i * 0.12}s` }}>
+                  <span className="case-icon" aria-hidden>{c.icon}</span>
+                  <div className="case-body">
+                    <div className="case-head"><small>{d.codename}</small><em className={`case-badge ${st.tone}`}>{st.label}</em></div>
+                    <b>{d.title}</b>
+                    <p>{c.teaser}</p>
+                    <small className="case-inspired">{c.inspired}</small>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        </aside>
+      </main>
+      <footer className="title-foot">Fictional training simulation inspired by real incidents. No real systems, malware or people are involved.</footer>
     </div>
   );
 }

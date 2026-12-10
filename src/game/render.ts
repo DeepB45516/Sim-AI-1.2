@@ -40,17 +40,33 @@ const accentFor = (cell: string | undefined) => ROOMS.find(r => r.id === cell)?.
 
 /* ---------------- static layer ---------------- */
 let STATIC: HTMLCanvasElement | null = null;
-/** The floor plan never changes during play, so it is painted once and shared (intro, game, restarts). */
+let BUILD: { cv: HTMLCanvasElement; steps: Generator<void, void, void> } | null = null;
+/* The floor plan never changes during play, so it is painted once and shared (intro, game, restarts).
+ * Painting it takes a noticeable moment; callers prepare it while nothing is animating (e.g. behind a fade). */
+function startBuild() {
+  if (!BUILD) {
+    const cv = document.createElement('canvas');
+    cv.width = WORLD_W * SS; cv.height = WORLD_H * SS;
+    const c = cv.getContext('2d')!;
+    BUILD = { cv, steps: paintStatic(c) };
+  }
+  return BUILD;
+}
+/** The finished floor plan, painting whatever is left in one go if needed. */
 export function buildStaticLayer(): HTMLCanvasElement {
   if (STATIC) return STATIC;
-  const cv = document.createElement('canvas');
-  cv.width = WORLD_W * SS; cv.height = WORLD_H * SS;
-  const c = cv.getContext('2d')!;
+  const b = startBuild();
+  while (!b.steps.next().done) { /* paint the rest */ }
+  STATIC = b.cv; BUILD = null;
+  return STATIC;
+}
+function* paintStatic(c: CanvasRenderingContext2D): Generator<void, void, void> {
   c.scale(SS, SS);
   c.fillStyle = '#0a0d18'; c.fillRect(0, 0, WORLD_W, WORLD_H);
 
   /* floors */
   for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    yield;
     const cell = GRID[y][x];
     if (cell === 'wall') continue;
     const room = ROOMS.find(r => r.id === cell);
@@ -109,6 +125,7 @@ export function buildStaticLayer(): HTMLCanvasElement {
   }
   // corridor guide stripes along the long axis of every hallway
   for (const k of CORRIDORS) {
+    yield;
     const w = k.x1 - k.x0 + 1, h = k.y1 - k.y0 + 1;
     if (Math.max(w, h) < 4) continue;
     c.fillStyle = 'rgba(20,184,166,.14)'; c.strokeStyle = 'rgba(94,234,212,.2)'; c.lineWidth = 1.5; c.setLineDash([10, 8]); c.beginPath();
@@ -119,6 +136,7 @@ export function buildStaticLayer(): HTMLCanvasElement {
 
   /* doorways: hazard stripes + sliding door rails */
   for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (GRID[y][x] === 'door') {
+    yield;
     const px = x * TILE, py = y * TILE;
     const vertical = GRID[y][x - 1] === 'wall' || GRID[y][x + 1] === 'wall';
     const tg = vertical ? c.createLinearGradient(px, 0, px + TILE, 0) : c.createLinearGradient(0, py, 0, py + TILE);
@@ -136,6 +154,7 @@ export function buildStaticLayer(): HTMLCanvasElement {
 
   /* walls: light top, tall front face with room-colour trim, thick outline on every open edge */
   for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    yield;
     if (GRID[y][x] !== 'wall') continue;
     const px = x * TILE, py = y * TILE;
     c.fillStyle = '#76819a'; c.fillRect(px, py, TILE, TILE);
@@ -153,6 +172,7 @@ export function buildStaticLayer(): HTMLCanvasElement {
   }
   c.strokeStyle = LINE; c.lineWidth = 1.6; c.lineCap = 'square';
   for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    yield;
     if (GRID[y][x] !== 'wall') continue;
     const px = x * TILE, py = y * TILE, open = (gx: number, gy: number) => { const n = GRID[gy]?.[gx]; return !!n && n !== 'wall'; };
     c.beginPath();
@@ -165,6 +185,7 @@ export function buildStaticLayer(): HTMLCanvasElement {
 
   /* ambient occlusion: floors darken where they meet walls */
   for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    yield;
     if (GRID[y][x] === 'wall') continue;
     const px = x * TILE, py = y * TILE;
     const wall = (gx: number, gy: number) => GRID[gy]?.[gx] === 'wall';
@@ -180,6 +201,7 @@ export function buildStaticLayer(): HTMLCanvasElement {
   c.globalCompositeOperation = 'lighter';
   for (const r of ROOMS) for (let ly = r.y0 + 2; ly <= r.y1; ly += 5) for (let lx = r.x0 + 2; lx <= r.x1; lx += 6) pool((lx + 0.5) * TILE, (ly + 0.5) * TILE, 4.2 * TILE, r.light);
   for (const k of CORRIDORS) {
+    yield;
     const cx = (k.x0 + k.x1 + 1) / 2, cy = (k.y0 + k.y1 + 1) / 2, horiz = k.x1 - k.x0 >= k.y1 - k.y0;
     for (let i = horiz ? k.x0 + 1 : k.y0 + 1; i <= (horiz ? k.x1 : k.y1); i += 6) pool((horiz ? i : cx) * TILE, (horiz ? cy : i) * TILE, 3.2 * TILE, 'rgba(200,255,250,.05)');
   }
@@ -190,9 +212,7 @@ export function buildStaticLayer(): HTMLCanvasElement {
   box(c, (ex - 0.4) * TILE, (ey - 0.8) * TILE, (ew + 0.8) * TILE, 1.6 * TILE, 7, '#0f766e', '#14b8a6');
   c.fillStyle = '#ecfeff'; c.font = '800 11px Segoe UI, sans-serif'; c.textAlign = 'center'; c.fillText('NEXUS HQ · ENTRANCE', (ex + ew / 2) * TILE, (ey + 0.25) * TILE);
 
-  for (const f of FURNITURE) drawFurniture(c, f);
-  STATIC = cv;
-  return cv;
+  for (const f of FURNITURE) { drawFurniture(c, f); yield; }
 }
 
 /* ---------------- furniture: detailed 3/4-view objects ---------------- */
