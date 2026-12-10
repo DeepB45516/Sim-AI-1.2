@@ -743,19 +743,60 @@ export interface FrameInput {
   dpr?: number;
 }
 
+/* The floor plan is a large supersampled image; scaling it every frame is the most expensive thing we draw.
+ * While the zoom stays the same, a pre-scaled copy of the area around the camera is kept and copied 1:1
+ * (pixel-aligned, so nothing shimmers); it is refreshed only when the camera nears its edge or the zoom changes. */
+const BG = { cv: null as HTMLCanvasElement | null, scale: 0, dx: 0, dy: 0, lastScale: 0 };
+const BG_PAD = 320;
+function blitStatic(c: CanvasRenderingContext2D, stat: HTMLCanvasElement, scale: number, ox: number, oy: number, w: number, h: number) {
+  c.setTransform(scale, 0, 0, scale, ox, oy);
+  c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'low';
+  const x0 = Math.max(0, Math.floor(-ox / scale) - 2), y0 = Math.max(0, Math.floor(-oy / scale) - 2);
+  const x1 = Math.min(WORLD_W, Math.ceil((w - ox) / scale) + 2), y1 = Math.min(WORLD_H, Math.ceil((h - oy) / scale) + 2);
+  if (x1 > x0 && y1 > y0) c.drawImage(stat, x0 * SS, y0 * SS, (x1 - x0) * SS, (y1 - y0) * SS, x0, y0, x1 - x0, y1 - y0);
+}
+function drawBackground(c: CanvasRenderingContext2D, stat: HTMLCanvasElement, scale: number, ox: number, oy: number, vw: number, vh: number) {
+  const steady = scale === BG.lastScale; BG.lastScale = scale;
+  if (!steady || typeof document === 'undefined') { blitStatic(c, stat, scale, ox, oy, vw, vh); return; }   // zooming: draw directly
+  const W = vw + BG_PAD * 2, H = vh + BG_PAD * 2;
+  const b = BG, inside = b.cv && b.scale === scale && b.cv.width === W && b.cv.height === H
+    && -ox >= b.dx && -oy >= b.dy && -ox + vw <= b.dx + W && -oy + vh <= b.dy + H;
+  if (!inside) {
+    b.cv ??= document.createElement('canvas');
+    if (b.cv.width !== W || b.cv.height !== H) { b.cv.width = W; b.cv.height = H; }
+    b.scale = scale; b.dx = -ox - BG_PAD; b.dy = -oy - BG_PAD;
+    const bc = b.cv.getContext('2d')!;
+    bc.setTransform(1, 0, 0, 1, 0, 0); bc.fillStyle = '#05080f'; bc.fillRect(0, 0, W, H);
+    blitStatic(bc, stat, scale, -b.dx, -b.dy, W, H);
+  }
+  c.setTransform(1, 0, 0, 1, 0, 0); c.imageSmoothingEnabled = false;
+  c.drawImage(b.cv!, ox + b.dx, oy + b.dy);
+  c.imageSmoothingEnabled = true;
+}
+
+/** The part of the world currently on screen (with a margin), so off-screen detail is skipped. */
+const VIEW = { x0: 0, y0: 0, x1: WORLD_W, y1: WORLD_H };
+const onScreen = (x: number, y: number, w: number, h: number) => x + w >= VIEW.x0 && y + h >= VIEW.y0 && x <= VIEW.x1 && y <= VIEW.y1;
+const VIGNETTE: { key: string; g: CanvasGradient | null } = { key: '', g: null };
+let MONITORS: Furniture[] | null = null;
+
 export function drawFrame(c: CanvasRenderingContext2D, stat: HTMLCanvasElement, f: FrameInput) {
   const { cam, vw, vh, t } = f;
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.fillStyle = '#05080f'; c.fillRect(0, 0, vw, vh);
-  c.setTransform(cam.scale, 0, 0, cam.scale, Math.round(vw / 2 - cam.x * cam.scale), Math.round(vh / 2 - cam.y * cam.scale));
-  c.imageSmoothingEnabled = true;
-  c.drawImage(stat, 0, 0, WORLD_W, WORLD_H);
+  const ox = Math.round(vw / 2 - cam.x * cam.scale), oy = Math.round(vh / 2 - cam.y * cam.scale);
+  const vx0 = Math.max(0, Math.floor(-ox / cam.scale) - 2), vy0 = Math.max(0, Math.floor(-oy / cam.scale) - 2);
+  const vx1 = Math.min(WORLD_W, Math.ceil((vw - ox) / cam.scale) + 2), vy1 = Math.min(WORLD_H, Math.ceil((vh - oy) / cam.scale) + 2);
+  drawBackground(c, stat, cam.scale, ox, oy, vw, vh);
+  c.setTransform(cam.scale, 0, 0, cam.scale, ox, oy);
+  VIEW.x0 = vx0 - 60; VIEW.y0 = vy0 - 80; VIEW.x1 = vx1 + 60; VIEW.y1 = vy1 + 60;
   const pulse = f.reduced ? 0.6 : 0.5 + 0.5 * Math.sin(t / 380);
 
   // room alert overlays (always paired with a text label)
   for (const r of ROOMS) {
     const a = f.roomAlerts[r.id];
     const x = r.x0 * TILE, y = r.y0 * TILE, w = (r.x1 - r.x0 + 1) * TILE, h = (r.y1 - r.y0 + 1) * TILE;
+    if (!onScreen(x, y, w, h)) continue;
     if (a === 'alert' || a === 'warn') {
       c.fillStyle = a === 'alert' ? `rgba(239,68,68,${0.05 + pulse * 0.08})` : `rgba(249,115,22,${0.04 + pulse * 0.05})`;
       c.fillRect(x, y, w, h);
@@ -777,7 +818,7 @@ export function drawFrame(c: CanvasRenderingContext2D, stat: HTMLCanvasElement, 
 
   // device LEDs and status labels
   for (const [id, p] of Object.entries(DEVICE_POS)) {
-    const st = f.devices[id]; if (!st) continue;
+    const st = f.devices[id]; if (!st || !onScreen(p.x - 40, p.y - 40, 80, 60)) continue;
     const col = STATUS_COL[st];
     const blink = st === 'compromised' ? (f.reduced ? 1 : (Math.sin(t / 160) > 0 ? 1 : 0.25)) : 1;
     c.globalAlpha = blink; c.fillStyle = col; c.beginPath(); c.arc(p.x + 12, p.y - 10, 3, 0, Math.PI * 2); c.fill(); c.globalAlpha = 1;
@@ -801,6 +842,7 @@ export function drawFrame(c: CanvasRenderingContext2D, stat: HTMLCanvasElement, 
   const actors: { y: number; draw: () => void }[] = [];
   for (const n of NPC_SPOTS) {
     const x = n.x * TILE, y = n.y * TILE;
+    if (!onScreen(x - 30, y - 60, 60, 90)) continue;
     actors.push({ y, draw: () => {
       drawCharacter(c, LOOKS[n.id], x, y, n.dir, t + n.x * 97, null, f.reduced);
       // name tag (depth-sorted with its owner, so people walking in front cover it)
@@ -841,9 +883,14 @@ export function drawFrame(c: CanvasRenderingContext2D, stat: HTMLCanvasElement, 
   // vignette during incidents
   c.setTransform(1, 0, 0, 1, 0, 0);
   if (f.incident) {
-    const g = c.createRadialGradient(vw / 2, vh / 2, Math.min(vw, vh) * 0.35, vw / 2, vh / 2, Math.max(vw, vh) * 0.75);
-    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(80,0,0,${0.18 + (f.reduced ? 0 : pulse * 0.08)})`);
-    c.fillStyle = g; c.fillRect(0, 0, vw, vh);
+    // one cached gradient per canvas size; the pulse is applied with alpha
+    const key = vw + 'x' + vh;
+    if (VIGNETTE.key !== key) {
+      const g = c.createRadialGradient(vw / 2, vh / 2, Math.min(vw, vh) * 0.35, vw / 2, vh / 2, Math.max(vw, vh) * 0.75);
+      g.addColorStop(0, 'rgba(80,0,0,0)'); g.addColorStop(1, 'rgba(80,0,0,1)');
+      VIGNETTE.key = key; VIGNETTE.g = g;
+    }
+    c.globalAlpha = 0.18 + (f.reduced ? 0 : pulse * 0.08); c.fillStyle = VIGNETTE.g!; c.fillRect(0, 0, vw, vh); c.globalAlpha = 1;
   }
   if (f.guide) drawEdgePointer(c, f, pulse);
 }
@@ -909,7 +956,7 @@ function drawEdgePointer(c: CanvasRenderingContext2D, f: FrameInput, pulse: numb
 function screens(c: CanvasRenderingContext2D, t: number, f: FrameInput) {
   // SOC video wall: world map + alert bars
   const vw = FURNITURE.find(x => x.kind === 'videowall')!;
-  for (let i = 0; i < vw.w * 2; i++) {
+  if (onScreen(vw.x * TILE, vw.y * TILE, vw.w * TILE, vw.h * TILE)) for (let i = 0; i < vw.w * 2; i++) {
     const x = vw.x * TILE + 3 + i * 16, y = vw.y * TILE + 7;
     const alert = f.incident && i % 3 === (Math.floor(t / 900) % 3);
     c.fillStyle = alert ? 'rgba(239,68,68,.75)' : i % 2 ? '#0e7490' : '#155e75';
@@ -921,13 +968,17 @@ function screens(c: CanvasRenderingContext2D, t: number, f: FrameInput) {
   // grid wall: telemetry trace
   const gw = FURNITURE.find(x => x.kind === 'gridwall')!;
   const gs = f.devices['grid-mon'];
+  if (onScreen(gw.x * TILE, gw.y * TILE, gw.w * TILE, gw.h * TILE)) {
   const gx = gw.x * TILE + 4, gy = gw.y * TILE + 6, gwid = gw.w * TILE - 8;
   c.strokeStyle = gs === 'isolated' || gs === 'offline' ? '#64748b' : gs === 'compromised' ? '#f97316' : '#22c55e'; c.lineWidth = 1.5; c.beginPath();
   for (let i = 0; i <= gwid; i += 3) { const v = gs === 'isolated' || gs === 'offline' ? 0 : Math.sin((i + t / 20) / 9) * 5 + Math.sin((i + t / 9) / 4) * 2; i === 0 ? c.moveTo(gx + i, gy + 14 + v) : c.lineTo(gx + i, gy + 14 + v); }
   c.stroke();
   if (gs === 'isolated' || gs === 'offline') { c.fillStyle = '#fca5a5'; c.font = '700 9px Segoe UI'; c.textAlign = 'center'; c.fillText('TELEMETRY LOST', gx + gwid / 2, gy + 12); }
+  }
   // monitors glow
-  for (const m of FURNITURE.filter(x => x.kind === 'monitor')) {
+  MONITORS ??= FURNITURE.filter(x => x.kind === 'monitor');
+  for (const m of MONITORS) {
+    if (!onScreen(m.x * TILE, m.y * TILE, TILE, TILE)) continue;
     const st = m.device ? f.devices[m.device === 'srv-ctrl' ? 'soc-ws' : m.device] : 'normal';
     const sx = m.x * TILE + 5, sy = m.y * TILE + 2, sw = TILE - 10, sh = 11.5;
     if (st === 'compromised') { c.fillStyle = `rgba(239,68,68,${0.55 + 0.3 * Math.sin(t / 200)})`; c.fillRect(sx, sy, sw, sh); c.fillStyle = '#fee2e2'; c.font = '900 7px Segoe UI'; c.textAlign = 'center'; c.fillText('!', sx + sw / 2, sy + 9); continue; }

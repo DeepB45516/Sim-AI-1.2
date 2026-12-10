@@ -97,12 +97,12 @@ export function findPath(px: number, py: number, tx: number, ty: number): { x: n
   for (let i = end; i !== start; i = prev[i]) tiles.push({ x: (i % COLS + 0.5) * TILE, y: (Math.floor(i / COLS) + 0.5) * TILE });
   tiles.reverse();
   const raw = [{ x: px, y: py }, ...tiles, { x: tx, y: ty }];
-  // string-pulling: keep only the corners the route really needs
+  // string-pulling: keep only the corners the route really needs (walks forward, so the cost stays linear)
   const out = [raw[0]];
   let i = 0;
   while (i < raw.length - 1) {
-    let j = raw.length - 1;
-    while (j > i + 1 && !sight(raw[i].x, raw[i].y, raw[j].x, raw[j].y)) j--;
+    let j = i + 1;
+    while (j + 1 < raw.length && sight(raw[i].x, raw[i].y, raw[j + 1].x, raw[j + 1].y)) j++;
     out.push(raw[j]); i = j;
   }
   return out;

@@ -3,7 +3,7 @@ import { PEOPLE } from '../missions/common';
 import type { NpcId } from '../missions/types';
 import { cameraScale, clampCamera, input, nearestInteract, stepPlayer, type Dir } from '../game/engine';
 import { findPath, resolveTarget, stepInfo, type Guide } from '../game/guide';
-import { interactables, roomAt, type Interact } from '../game/map';
+import { TILE, interactables, roomAt, type Interact } from '../game/map';
 import { buildStaticLayer, drawFrame } from '../game/render';
 import { audio } from '../services/audio';
 import { roomAlerts } from '../services/missionEngine';
@@ -51,15 +51,35 @@ export default function GameCanvas({ paused }: { paused: boolean }) {
     world.player = { x: g0.player.x, y: g0.player.y, dir: g0.player.dir }; world.loaded = true;
     let cam = { x: world.player.x, y: world.player.y, scale: 1 };
     let raf = 0, last = performance.now(), walk = 0, stepT = 0;
-    let lastFocusKey = '', lastPath = 0;
-    const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      cv.width = Math.round(cv.clientWidth * dpr); cv.height = Math.round(cv.clientHeight * dpr);
+    let lastFocusKey = '', lastPath = 0, lastPathKey = '';
+    /* Render resolution: the canvas backing store always matches its on-screen box (so the picture is never
+     * stretched), with a pixel budget so large or high-DPI screens stay smooth. If frames still come slowly,
+     * quality steps down a little; it steps back up when there is headroom. */
+    const MAX_PIXELS = 2_400_000;
+    let quality = 1, slow = 0, fast = 0, sized = '';
+    const fit = () => {
+      const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return;
+      let dpr = Math.min(window.devicePixelRatio || 1, 2) * quality;
+      if (w * h * dpr * dpr > MAX_PIXELS) dpr = Math.sqrt(MAX_PIXELS / (w * h));
+      const bw = Math.max(1, Math.round(w * dpr)), bh = Math.max(1, Math.round(h * dpr));
+      const key = bw + 'x' + bh;
+      if (key !== sized) { sized = key; cv.width = bw; cv.height = bh; }
     };
-    resize(); window.addEventListener('resize', resize);
+    fit();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(fit) : null;
+    ro?.observe(cv); window.addEventListener('resize', fit);
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
-      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      const gap = now - last;
+      const dt = Math.min(0.05, gap / 1000); last = now;
+      // adaptive quality (ignore long gaps from hidden tabs)
+      if (gap < 200) {
+        if (gap > 26) { slow++; fast = 0; } else if (gap < 18) { fast++; slow = Math.max(0, slow - 1); }
+        if (slow > 45 && quality > 0.6) { quality = Math.max(0.6, quality - 0.15); slow = 0; fit(); }
+        else if (fast > 600 && quality < 1) { quality = Math.min(1, quality + 0.1); fast = 0; fit(); }
+      }
+      // safety net: if the box changed shape without a resize event, refit before drawing (never draw stretched)
+      if (cv.clientWidth && cv.clientHeight && Math.abs(cv.width / cv.height - cv.clientWidth / cv.clientHeight) > 0.01) fit();
       const st = getState();
       const g = st.game, reduced = g.settings.reducedMotion;
       let moving = false;
@@ -76,12 +96,15 @@ export default function GameCanvas({ paused }: { paused: boolean }) {
       const key = focus ? focus.kind + focus.id : '';
       if (key !== lastFocusKey) { lastFocusKey = key; setUi({ focus: focus ? { label: focus.label, kind: focus.kind } : null }); }
       // guided flow: route to the current objective (recomputed a few times a second)
-      if (now - lastPath > 280) {
+      // (the route is only rebuilt when the player has moved to another tile or the target changed)
+      if (now - lastPath > 200) {
         lastPath = now;
         const info = g.settings.guide ? stepInfo(g) : null;
         const tg = info ? resolveTarget(info.target, world.player.x, world.player.y) : null;
+        const pk = tg && tg.kind === 'place' ? `${tg.id}|${Math.floor(world.player.x / TILE)},${Math.floor(world.player.y / TILE)}` : tg ? 'phone' : '';
         world.guide = tg;
-        world.path = tg && tg.kind === 'place' ? findPath(world.player.x, world.player.y, tg.x, tg.y) : [];
+        if (pk !== lastPathKey) { lastPathKey = pk; world.path = tg && tg.kind === 'place' ? findPath(world.player.x, world.player.y, tg.x, tg.y) : []; }
+        else if (world.path.length) world.path[0] = { x: world.player.x, y: world.player.y };
       }
       const gd = world.guide && world.guide.kind === 'place' ? world.guide : null;
       // camera
@@ -102,7 +125,7 @@ export default function GameCanvas({ paused }: { paused: boolean }) {
       });
     };
     raf = requestAnimationFrame(frame);
-    return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', resize); input.reset(); };
+    return () => { cancelAnimationFrame(raf); ro?.disconnect(); window.removeEventListener('resize', fit); input.reset(); };
   }, []);
 
   return <canvas ref={ref} className="game-canvas" aria-label="Nexus Energy & Infrastructure office. Use WASD or arrow keys to move and E to interact." role="img" />;
