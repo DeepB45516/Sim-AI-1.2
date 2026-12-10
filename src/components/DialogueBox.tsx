@@ -7,7 +7,8 @@ import { VOICES, playerVoice, speak, stopSpeaking } from '../services/voice';
 
 /* Portrait images: drop a picture named after the character into public/portraits/ (see the README there),
  * e.g. alex.png or alex.webp, and it replaces the drawn portrait. Without one, the drawn portrait is used. */
-const EXTS = ['webp', 'png', 'jpg', 'jpeg'];
+// your own pictures (webp/png/jpg) win over the bundled illustrated portraits (svg)
+const EXTS = ['webp', 'png', 'jpg', 'jpeg', 'svg'];
 const found = new Map<string, string | null>();          // id -> image url, or null when there is none
 const waiting = new Map<string, Promise<string | null>>();
 function findPortrait(id: string): Promise<string | null> {
@@ -27,11 +28,16 @@ function findPortrait(id: string): Promise<string | null> {
   return p;
 }
 /** Look for every portrait once, early, so the first conversation already shows the right picture. */
-export function preloadPortraits() { for (const id of ['alex', 'david', 'sarah', 'ryan', 'marcus', 'james', 'player', 'narrator']) void findPortrait(id); }
+export function preloadPortraits() { for (const id of ['alex', 'david', 'sarah', 'ryan', 'marcus', 'james', 'player-female', 'player-male', 'player', 'narrator']) void findPortrait(id); }
+/** Your character: player.png (any format) if you added one, otherwise the portrait matching your chosen voice. */
+async function playerPortrait(): Promise<string | null> {
+  const own = await findPortrait('player');
+  return own ?? findPortrait(`player-${getState().game.settings.playerVoice}`);
+}
 
 function Portrait({ who, talking }: { who: NpcId | 'player' | 'narrator'; talking: boolean }) {
-  const [img, setImg] = useState<string | null | undefined>(found.get(who));
-  useEffect(() => { let live = true; findPortrait(who).then(u => { if (live) setImg(u); }); return () => { live = false; }; }, [who]);
+  const [img, setImg] = useState<string | null | undefined>(who === 'player' ? undefined : found.get(who));
+  useEffect(() => { let live = true; (who === 'player' ? playerPortrait() : findPortrait(who)).then(u => { if (live) setImg(u); }); return () => { live = false; }; }, [who]);
   if (img) return <div className={`portrait photo ${talking ? 'talking' : ''}`} aria-hidden><img src={img} alt="" draggable={false} /></div>;
   if (img === undefined) return <div className="portrait" aria-hidden />;      // still checking (a few ms)
   if (who === 'narrator') return <div className="portrait narrator" aria-hidden>🎬</div>;
