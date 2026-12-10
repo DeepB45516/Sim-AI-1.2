@@ -87,6 +87,14 @@ kbd { display: inline-block; min-width: 18px; padding: 1px 5px; margin: 0 2px; b
 .dlg-inner { display: flex; gap: 14px; padding: 14px; background: linear-gradient(180deg, rgba(15,23,42,.97), rgba(2,6,23,.97)); border: 1px solid rgba(94,234,212,.35); border-radius: 16px; box-shadow: var(--shadow); }
 .portrait { width: 112px; height: 112px; border-radius: 12px; flex: none; border: 2px solid rgba(255,255,255,.15); }
 .portrait.narrator { display: grid; place-items: center; font-size: 40px; background: #1e293b; }
+.portrait.photo { position: relative; overflow: hidden; background: #0f172a; box-shadow: 0 6px 18px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.06); }
+.portrait.photo img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; display: block; transform-origin: 50% 80%; animation: portrait-in .35s ease-out both; }
+.portrait.photo::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(180deg, rgba(255,255,255,.08), transparent 35%, rgba(0,0,0,.18)); }
+.portrait.photo.talking { border-color: rgba(94,234,212,.7); box-shadow: 0 0 0 2px rgba(45,212,191,.25), 0 6px 18px rgba(0,0,0,.45); }
+.portrait.photo.talking img { animation: portrait-in .35s ease-out both, portrait-talk 1.6s ease-in-out .35s infinite; }
+@keyframes portrait-in { from { opacity: 0; transform: scale(1.06); } }
+@keyframes portrait-talk { 50% { transform: scale(1.025); } }
+@media (prefers-reduced-motion: reduce) { .portrait.photo img { animation: none !important; } }
 .dlg-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .dlg-name b { font-size: 17px; } .dlg-name small { margin-left: 8px; color: #5eead4; font-size: 12px; }
 .dlg-text { margin: 6px 0 10px; font-size: 16px; line-height: 1.5; min-height: 48px; cursor: pointer; }

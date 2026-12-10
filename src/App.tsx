@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import DevicePanel from './components/DevicePanel';
 import { PcOverlay, PhoneHost } from './components/DeviceOverlay';
-import DialogueBox from './components/DialogueBox';
+import DialogueBox, { preloadPortraits } from './components/DialogueBox';
 import EvidenceInventory from './components/EvidenceInventory';
 import GameCanvas, { world } from './components/GameCanvas';
 import HUD, { openPhone } from './components/HUD';
@@ -19,6 +19,8 @@ import { choose, createInitialState, talk, tick } from './services/missionEngine
 import { hasSave, loadGame, restartMission } from './services/saveManager';
 import { act, getState, playSfx, resetAll, saveNow, setGame, setUi, updateSettings, useStore } from './store/gameStore';
 import type { GameState, MissionId } from './types';
+
+preloadPortraits();
 
 const WELCOME: DialogueNode = {
   lines: [

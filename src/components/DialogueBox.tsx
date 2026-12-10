@@ -5,7 +5,40 @@ import type { DialogueChoice, NpcId } from '../missions/types';
 import { getState, type DialogueState } from '../store/gameStore';
 import { VOICES, playerVoice, speak, stopSpeaking } from '../services/voice';
 
-function Portrait({ who }: { who: NpcId | 'player' }) {
+/* Portrait images: drop a picture named after the character into public/portraits/ (see the README there),
+ * e.g. alex.png or alex.webp, and it replaces the drawn portrait. Without one, the drawn portrait is used. */
+const EXTS = ['webp', 'png', 'jpg', 'jpeg'];
+const found = new Map<string, string | null>();          // id -> image url, or null when there is none
+const waiting = new Map<string, Promise<string | null>>();
+function findPortrait(id: string): Promise<string | null> {
+  if (found.has(id)) return Promise.resolve(found.get(id)!);
+  let p = waiting.get(id);
+  if (!p) {
+    p = (async () => {
+      for (const ext of EXTS) {
+        const url = `portraits/${id}.${ext}`;
+        const ok = await new Promise<boolean>(res => { const im = new Image(); im.onload = () => res(im.naturalWidth > 0); im.onerror = () => res(false); im.src = url; });
+        if (ok) { found.set(id, url); return url; }
+      }
+      found.set(id, null); return null;
+    })();
+    waiting.set(id, p);
+  }
+  return p;
+}
+/** Look for every portrait once, early, so the first conversation already shows the right picture. */
+export function preloadPortraits() { for (const id of ['alex', 'david', 'sarah', 'ryan', 'marcus', 'james', 'player', 'narrator']) void findPortrait(id); }
+
+function Portrait({ who, talking }: { who: NpcId | 'player' | 'narrator'; talking: boolean }) {
+  const [img, setImg] = useState<string | null | undefined>(found.get(who));
+  useEffect(() => { let live = true; findPortrait(who).then(u => { if (live) setImg(u); }); return () => { live = false; }; }, [who]);
+  if (img) return <div className={`portrait photo ${talking ? 'talking' : ''}`} aria-hidden><img src={img} alt="" draggable={false} /></div>;
+  if (img === undefined) return <div className="portrait" aria-hidden />;      // still checking (a few ms)
+  if (who === 'narrator') return <div className="portrait narrator" aria-hidden>🎬</div>;
+  return <DrawnPortrait who={who} />;
+}
+
+function DrawnPortrait({ who }: { who: NpcId | 'player' }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = ref.current!.getContext('2d')!; let raf = 0;
@@ -59,7 +92,7 @@ export default function DialogueBox({ d, reduced, onNext, onChoose }: { d: Dialo
   return (
     <div className="dialogue" role="dialog" aria-label={`Conversation with ${name}`}>
       <div className="dlg-inner">
-        {who ? <Portrait who={who} /> : <div className="portrait narrator">🎬</div>}
+        <Portrait key={who ?? 'narrator'} who={who ?? 'narrator'} talking={!done && !reduced} />
         <div className="dlg-body">
           <div className="dlg-name"><b>{name}</b><small>{role}</small></div>
           <p className="dlg-text" aria-live="polite" onClick={advance}>{line.text.slice(0, shown)}{!done && <span className="caret">▍</span>}</p>
